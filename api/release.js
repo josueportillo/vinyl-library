@@ -1,14 +1,48 @@
 // Vercel serverless function: proxy Discogs release detail lookup.
 // Returns normalized album data: artist, title, cover, all images, credits,
 // members (band members / personnel), tracklist, format descriptions, etc.
+//
+// Auth resolution (per request):
+//   1. If the logged-in user has connected Discogs (OAuth token+secret), sign
+//      the request with their account (OAuth 1.0a).
+//   2. Else if the global DISCOGS_TOKEN is configured, use the personal-access
+//      token header (read-only).
+//   3. Else unauthenticated (Discogs now rejects anonymous calls with 401).
 
-const DISCOGS_TOKEN = process.env.DISCOGS_TOKEN || "";
-const UA = "VinylLibrary/1.0 (personal project)";
+const S = require("../lib/store.js");
+const { discogsFetch } = require("../lib/discogs.js");
 const { extractColors } = require("../lib/colors.js");
 
 function dedupe(arr) {
   if (!Array.isArray(arr)) return arr ? [String(arr)] : [];
   return [...new Set(arr.filter(Boolean).map(String))];
+}
+
+// Resolve the credential context for this request. Returns null when the
+// request should instead be answered with a "not configured" error.
+async function resolveAuth(req) {
+  const session = await S.getSessionUser(req);
+  if (session && session.username) {
+    const u = await S.getUser(session.username);
+    if (u && u.discogsToken) {
+      return { creds: { token: u.discogsToken, tokenSecret: u.discogsTokenSecret }, source: "oauth" };
+    }
+  }
+  if (process.env.DISCOGS_TOKEN) {
+    return { creds: { personalToken: process.env.DISCOGS_TOKEN }, source: "app" };
+  }
+  return null;
+}
+
+// Clear, actionable message for a 401 from Discogs.
+function authErrorMessage(source) {
+  if (!source) {
+    return "Discogs is not configured: no DISCOGS_TOKEN on the server and no Discogs account connected. Add DISCOGS_TOKEN in the deployment environment, or connect your Discogs account.";
+  }
+  if (source === "oauth") {
+    return "Discogs rejected your connected account's token (401). It may have been revoked — reconnect your Discogs account in Settings.";
+  }
+  return "Discogs rejected the server's DISCOGS_TOKEN (401). The token is likely invalid or expired — generate a new personal access token and update the deployment environment.";
 }
 
 module.exports = async function handler(req, res) {
@@ -18,13 +52,17 @@ module.exports = async function handler(req, res) {
   const id = String(req.query.id || "").replace(/[^0-9]/g, "");
   if (!id) return res.status(400).json({ error: "Release id required." });
 
-  const headers = { "User-Agent": UA };
-  if (DISCOGS_TOKEN) headers.Authorization = `Discogs token=${DISCOGS_TOKEN}`;
+  const auth = await resolveAuth(req);
 
   try {
-    const r = await fetch(`https://api.discogs.com/releases/${id}`, { headers });
+    // discogsFetch handles OAuth signing (token+secret) or the `Discogs token=`
+    // header (personalToken), per the creds we resolved above.
+    const r = await discogsFetch("GET", `https://api.discogs.com/releases/${id}`, auth ? { ...auth.creds } : {});
     if (r.status === 429) {
       return res.status(429).json({ error: "Discogs rate limit reached. Wait a minute and try again." });
+    }
+    if (r.status === 401) {
+      return res.status(503).json({ error: "Discogs not configured for this server.", message: authErrorMessage(auth && auth.source) });
     }
     if (!r.ok) {
       return res.status(502).json({ error: `Discogs release lookup failed (${r.status}).` });

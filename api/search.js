@@ -3,10 +3,18 @@
 //   ?barcode=<digits>  -> barcode -> release search (for the "Scan" flow)
 //   ?q=<free text>     -> full-text search by album / artist / label (for the
 //                         "search Discogs" flow)
-// Hides the Discogs token (if set) server-side and avoids browser CORS issues.
+// Hides the Discogs credentials server-side and avoids browser CORS issues.
+//
+// Auth resolution (per request):
+//   1. If the logged-in user has connected Discogs (OAuth token+secret), sign
+//      the request with their account (OAuth 1.0a).
+//   2. Else if the global DISCOGS_TOKEN is configured, use the personal-access
+//      token header (read-only).
+//   3. Else unauthenticated (Discogs now rejects anonymous calls with 401) and
+//      we return a clear "not configured" message.
 
-const DISCOGS_TOKEN = process.env.DISCOGS_TOKEN || "";
-const UA = "VinylLibrary/1.0 (personal project)";
+const S = require("../lib/store.js");
+const { discogsFetch } = require("../lib/discogs.js");
 
 function dedupe(arr) {
   if (!Array.isArray(arr)) return arr ? [String(arr)] : [];
@@ -58,10 +66,38 @@ function extractColors(formats) {
   return out;
 }
 
+// Resolve the credential context for this request. Returns null when the
+// request should instead be answered with a "not configured" error.
+async function resolveAuth(req) {
+  const session = await S.getSessionUser(req);
+  if (session && session.username) {
+    const u = await S.getUser(session.username);
+    if (u && u.discogsToken) {
+      return { creds: { token: u.discogsToken, tokenSecret: u.discogsTokenSecret }, source: "oauth" };
+    }
+  }
+  if (process.env.DISCOGS_TOKEN) {
+    return { creds: { personalToken: process.env.DISCOGS_TOKEN }, source: "app" };
+  }
+  return null;
+}
+
+// Clear, actionable message for a 401 from Discogs.
+function authErrorMessage(source) {
+  if (!source) {
+    return "Discogs is not configured: no DISCOGS_TOKEN on the server and no Discogs account connected. Add DISCOGS_TOKEN in the deployment environment, or connect your Discogs account.";
+  }
+  if (source === "oauth") {
+    return "Discogs rejected your connected account's token (401). It may have been revoked — reconnect your Discogs account in Settings.";
+  }
+  return "Discogs rejected the server's DISCOGS_TOKEN (401). The token is likely invalid or expired — generate a new personal access token and update the deployment environment.";
+}
+
 // Enrich each Vinyl result with its color by fetching the release detail.
 // Concurrency-limited and time-bounded so a slow / rate-limited Discogs call
 // never hangs the search; any failure just leaves that result's color empty.
-async function enrichVinylColors(results, headers) {
+// `creds` is passed through so detail lookups use the same auth as the search.
+async function enrichVinylColors(results, creds) {
   const vinyl = results.filter((x) =>
     (x.format || []).some((f) => /vinyl/i.test(String(f)))
   );
@@ -76,11 +112,10 @@ async function enrichVinylColors(results, headers) {
       try {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 4000);
-        const rr = await fetch(`https://api.discogs.com/releases/${x.id}`, {
-          headers,
-          signal: ctrl.signal,
-        });
-        clearTimeout(timer);
+        // discogsFetch re-signs per-URL, so OAuth creds work here too.
+        const rr = await discogsFetch("GET", `https://api.discogs.com/releases/${x.id}`, { ...creds });
+        const clear = () => clearTimeout(timer);
+        clear();
         if (rr.status === 429) {
           rateLimited = true; // stop hammering; leave remaining colors empty
         } else if (rr.ok) {
@@ -119,13 +154,15 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: "Provide a barcode or a search query (q)." });
   }
 
-  const headers = { "User-Agent": UA };
-  if (DISCOGS_TOKEN) headers.Authorization = `Discogs token=${DISCOGS_TOKEN}`;
+  const auth = await resolveAuth(req);
 
   try {
-    const r = await fetch(`https://api.discogs.com/database/search?${qs}`, { headers });
+    const r = await discogsFetch("GET", `https://api.discogs.com/database/search?${qs}`, auth ? { ...auth.creds } : {});
     if (r.status === 429) {
       return res.status(429).json({ error: "Discogs rate limit reached. Wait a minute and try again." });
+    }
+    if (r.status === 401) {
+      return res.status(503).json({ error: "Discogs not configured for this server.", message: authErrorMessage(auth && auth.source) });
     }
     if (!r.ok) {
       return res.status(502).json({ error: `Discogs search failed (${r.status}).` });
@@ -145,7 +182,7 @@ module.exports = async function handler(req, res) {
       thumb: x.thumb || x.cover_image || "",
       color: [],
     }));
-    await enrichVinylColors(results, headers);
+    await enrichVinylColors(results, auth ? { ...auth.creds } : {});
     return res.status(200).json({ barcode: barcode || "", query: q, count: results.length, results });
   } catch (e) {
     return res.status(502).json({ error: "Could not reach Discogs.", message: String(e && e.message) });
