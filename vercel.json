@@ -1,10 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/*.js": { "maxDuration": 60 }
+    "api/*.js": { "maxDuration": 60 },
+    "api/app/[action].js": { "maxDuration": 30, "includeFiles": "index.html" }
   },
   "rewrites": [
-    { "source": "/u/:username", "destination": "/index.html" }
+    { "source": "/api/config", "destination": "/api/app/config" },
+    { "source": "/u/:username/album/:album", "destination": "/api/app/page?u=:username&album=:album" },
+    { "source": "/u/:username/:section", "destination": "/api/app/page?u=:username" },
+    { "source": "/u/:username", "destination": "/api/app/page?u=:username" },
+    { "source": "/album/:id", "destination": "/index.html" },
+    { "source": "/stats", "destination": "/index.html" },
+    { "source": "/wishlist", "destination": "/index.html" },
+    { "source": "/friends", "destination": "/index.html" },
+    { "source": "/scan", "destination": "/index.html" },
+    { "source": "/digger", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -12,6 +22,13 @@
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "Service-Worker-Allowed", "value": "/" }
       ]
     }
   ]

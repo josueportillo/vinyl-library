@@ -84,12 +84,13 @@ module.exports = async function handler(req, res) {
       }
     } catch (e) { /* ignore */ }
 
-    const u = await S.getUser(temp.username);
+    const u = S.validUsername(temp.username) ? await S.getUser(temp.username) : null;
     if (u) {
-      u.discogsToken = accessToken;
-      u.discogsTokenSecret = accessTokenSecret;
-      if (discogsUsername) u.discogsUsername = discogsUsername;
-      await S.writeJson(`users/${temp.username}.json`, u);
+      await S.updateJson(`users/${temp.username}.json`, u, (rec) => {
+        rec.discogsToken = accessToken;
+        rec.discogsTokenSecret = accessTokenSecret;
+        if (discogsUsername) rec.discogsUsername = discogsUsername;
+      });
     }
     res.setHeader("Location", "/?discogs=connected");
     return res.status(302).end();
@@ -111,10 +112,11 @@ module.exports = async function handler(req, res) {
     if (!user) return S.json(res, 401, { error: "Not authenticated" });
     const u = await S.getUser(user.username);
     if (u) {
-      delete u.discogsToken;
-      delete u.discogsTokenSecret;
-      delete u.discogsUsername;
-      await S.writeJson(`users/${user.username}.json`, u);
+      await S.updateJson(`users/${user.username}.json`, u, (rec) => {
+        delete rec.discogsToken;
+        delete rec.discogsTokenSecret;
+        delete rec.discogsUsername;
+      });
     }
     return S.json(res, 200, { connected: false, discogsUsername: null });
   }

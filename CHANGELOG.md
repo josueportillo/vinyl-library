@@ -16,6 +16,46 @@ Every time a feature is added or changed, add a new entry under `[Unreleased]`, 
 
 ---
 
+## [2.0.0] — 2026-12-07 — Collector overhaul
+
+### Added
+- **Album URLs and a working back button** — every album has its own address (`/album/<id>`, `/u/<user>/album/<id>`), and the app uses real browser history throughout (#2, #7).
+- **Album page** — sticky cover/player column, "More by this artist", previous/next buttons with arrow keys and swipe, tracklist grouped into sides with side lengths, and an accent color sampled from the cover (#6, #8, #11, #20).
+- **Grid** — fills the full width, with a cover-size slider, and colored pressings show their disc color (#9, #19).
+- **By Artist** — compact rows with an A–Z jump bar (#10).
+- **Crate** — info panel for the focused record, an A–Z/decade scrubber, and arrow buttons (#12, #13).
+- **Surprise me** — a random pick that favors records you haven't played in a while (#14).
+- **Filters** — top values per group with "+N more" and a search box; quick toggles for colored vinyl, original pressings, never played, and decades; removable chips for active filters with a result count (#15, #16, #17).
+- **New sorts** — label, most played, longest unplayed, highest value, in a styled menu (#18).
+- **Loading skeletons, fade-in covers, generated placeholder sleeves** (#21).
+- **Light theme** plus Auto/Light/Dark switch (#22).
+- **Phone layout** — bottom navigation with a large scan button; the account menu becomes a bottom sheet (#23, #24).
+- **Offline support** — service worker caches the app, your library, and covers (#25).
+- **Your copy** — condition grading, notes, purchase info, and tags (#26, #27, #29); estimated value from Discogs prices (#28); multiple copies of the same release (#30).
+- **Fill in missing details** — a tool that completes records imported with basic data (tracklists, barcodes, colors, IDs) (#31).
+- **Plays** — play count, last played, "Spin it" / now playing (shown in the header and to friends), and a side timer (#32, #33, #34).
+- **Wishlist**, with alerts in Crate Digger; Crate Digger also says whether you own that pressing or a different one (#35, #36).
+- **Missing from your collection** — the artist's albums you don't own, with one-tap "Want it" (#37).
+- **Statistics page** with charts (each with a table view) and lists (#38).
+- **Link previews** (cover and title) for shared libraries and albums (#39).
+- **Friends** — activity feed with live now-playing, and records in common highlighted on friends' libraries (#40).
+- **Privacy** — public, friends only, or private (#41).
+- **CSV export** alongside the JSON backup (#42).
+
+### Changed
+- **Removing a record** asks for confirmation and offers Undo (#3).
+- **Sorting** ignores leading articles ("The Beatles" sorts under B), and names made only of symbols go last (#4).
+- **The crate stops at the first and last record** instead of wrapping around (#5).
+- **Login screen** — the Google sign-in note now matches how accounts actually work (#1).
+- **Frontend split into modules** (`js/core.js`, `library.js`, `detail.js`, `scan.js`, `pages.js`, `main.js`); `app.js` removed. `api/config.js` merged into `api/app/[action].js` to stay within Vercel Hobby's 12-function limit; `/api/config` still works through a rewrite.
+
+### Fixed / Security
+- **Simultaneous writes no longer lose data** — every write is an ETag-conditional update with retry; new accounts are created with no-overwrite (#43).
+- **Login rate limiting** (5 failures per account, 20 per IP, per 15 minutes), signup limits per IP, and an 8-character minimum password (#44).
+- **Node version** aligned to 26.x across `package.json` and the docs (#45).
+
+---
+
 ## [1.4.1] — 2026-12-07 — Security fixes
 
 ### Fixed

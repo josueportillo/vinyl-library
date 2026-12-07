@@ -33,18 +33,27 @@ module.exports = async function handler(req, res) {
     if (!S.validUsername(u)) {
       return S.json(res, 400, { error: "Username must be 2-30 chars: letters, numbers, _ . -" });
     }
-    if (!password || String(password).length < 6) {
-      return S.json(res, 400, { error: "Password must be at least 6 characters." });
+    if (!password || String(password).length < 8) {
+      return S.json(res, 400, { error: "Password must be at least 8 characters." });
     }
-    const existing = await S.getUser(u);
-    if (existing) return S.json(res, 409, { error: "That username is already taken." });
-    await S.writeJson(`users/${u}.json`, {
+    if (String(password).length > 200) {
+      return S.json(res, 400, { error: "Password is too long." });
+    }
+    const ip = S.clientIp(req);
+    if (await S.rateLimited("signup-ip", ip, 10, 60 * 60 * 1000)) {
+      return S.json(res, 429, { error: "Too many sign-ups from this network. Try again later." });
+    }
+    // createJson refuses to overwrite, so two simultaneous sign-ups for the
+    // same name cannot both succeed.
+    const created = await S.createJson(`users/${u}.json`, {
       username: u,
       email: "",
       provider: "local",
       passwordHash: S.hashPassword(password),
       createdAt: Date.now(),
     });
+    if (!created) return S.json(res, 409, { error: "That username is already taken." });
+    await S.rateHit("signup-ip", ip, 60 * 60 * 1000);
     await S.writeJson(`libraries/${u}.json`, []);
     await S.writeJson(`friends/${u}.json`, []);
     await S.createSession(res, u);
@@ -55,10 +64,22 @@ module.exports = async function handler(req, res) {
     if (req.method !== "POST") return S.json(res, 405, { error: "Method not allowed" });
     const { username, password } = S.getBody(req);
     const u = String(username || "").trim().toLowerCase();
-    const user = await S.getUser(u);
-    if (!user || !user.passwordHash || !S.verifyPassword(password, user.passwordHash)) {
+    // Throttle password guessing: 5 failures per account and 20 per network
+    // address within 15 minutes lock further attempts for the rest of the window.
+    const WINDOW = 15 * 60 * 1000;
+    const ip = S.clientIp(req);
+    const limitedUser = S.validUsername(u) && (await S.rateLimited("login-user", u, 5, WINDOW));
+    const limitedIp = await S.rateLimited("login-ip", ip, 20, WINDOW);
+    if (limitedUser || limitedIp) {
+      return S.json(res, 429, { error: "Too many failed attempts. Wait 15 minutes and try again." });
+    }
+    const user = S.validUsername(u) ? await S.getUser(u) : null;
+    if (!user || !user.passwordHash || !S.verifyPassword(String(password || "").slice(0, 200), user.passwordHash)) {
+      if (S.validUsername(u)) await S.rateHit("login-user", u, WINDOW);
+      await S.rateHit("login-ip", ip, WINDOW);
       return S.json(res, 401, { error: "Invalid username or password." });
     }
+    await S.rateClear("login-user", u);
     await S.createSession(res, u);
     return S.json(res, 200, { username: u, email: user.email || "", provider: user.provider || "local" });
   }
@@ -178,17 +199,20 @@ module.exports = async function handler(req, res) {
         (!legacy.googleSub || legacy.googleSub === sub)
       ) {
         username = base;
-        legacy.googleSub = sub;
-        await S.writeJson(`users/${username}.json`, legacy);
+        await S.updateJson(`users/${username}.json`, legacy, (rec) => { rec.googleSub = sub; });
       } else {
         username = await freeUsername(base);
         if (!username) {
           res.setHeader("Location", "/?auth=error");
           return res.status(302).end();
         }
-        await S.writeJson(`users/${username}.json`, {
+        const created = await S.createJson(`users/${username}.json`, {
           username, email, provider: "google", googleSub: sub, createdAt: Date.now(),
         });
+        if (!created) {
+          res.setHeader("Location", "/?auth=error");
+          return res.status(302).end();
+        }
         await S.writeJson(`libraries/${username}.json`, []);
         await S.writeJson(`friends/${username}.json`, []);
       }

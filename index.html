@@ -1,11 +1,21 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e0e12">
   <meta name="description" content="Catalog your LP collection by scanning barcodes — powered by Discogs.">
   <title>Vinyl Library</title>
+  <script>
+    // Apply the saved theme before first paint (no flash of the wrong theme).
+    (function () {
+      try {
+        var m = localStorage.getItem("vl.theme") || "auto";
+        var t = m === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : m;
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -16,7 +26,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
+    <a class="brand" href="/" data-nav="/" aria-label="Vinyl Library home">
       <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
         <defs>
           <radialGradient id="labelGrad" cx="50%" cy="50%" r="50%">
@@ -31,15 +41,17 @@
         <circle cx="50" cy="50" r="6" fill="none" stroke="#c88500" stroke-width="1.5"/>
         <circle cx="50" cy="50" r="2.5" fill="#0e0e12"/>
       </svg>
-      <div class="brand-text">
-        <h1>Vinyl Library</h1>
+      <span class="brand-text">
+        <span class="brand-name">Vinyl Library</span>
         <span id="countLabel" class="count"></span>
-      </div>
-    </div>
-    <div class="topbar-actions" id="authArea"></div>
+      </span>
+    </a>
+    <nav class="topbar-actions" id="authArea" aria-label="Main"></nav>
+    <div id="nowPlayingPill" class="np-pill hidden"></div>
     <div class="topbar-auth" id="authCorner"></div>
   </header>
 
+  <div id="offlineBanner" class="offline-banner hidden" role="status">You're offline — showing your saved library.</div>
   <div id="publicBanner" class="public-banner hidden"></div>
 
   <main>
@@ -56,39 +68,67 @@
           <input id="authUsername" type="text" placeholder="Username" autocomplete="username" autocapitalize="none">
           <input id="authPassword" type="password" placeholder="Password" autocomplete="current-password">
         </div>
+        <p id="authPwHint" class="auth-hint hidden">At least 8 characters.</p>
         <button id="authSubmit" class="btn btn-primary btn-block">Log in</button>
         <button id="authGoogle" class="btn btn-google btn-block">Continue with Google</button>
-        <div id="authError" class="auth-error"></div>
-        <p class="auth-note">Google sign-in uses the part of your email before the @ as your username.</p>
+        <div id="authError" class="auth-error" role="alert"></div>
+        <p class="auth-note">With Google sign-in, your username comes from your email address. If that name is already taken, you get the next free one (for example <i>alice-2</i>).</p>
+      </div>
+    </section>
+
+    <!-- PRIVATE LIBRARY -->
+    <section id="viewPrivate" class="view hidden">
+      <div class="empty">
+        <div class="empty-icon">🔒</div>
+        <h2 id="privateTitle">This library is private</h2>
+        <p id="privateText"></p>
+        <a class="btn btn-ghost" href="/" data-nav="/">Go to Vinyl Library</a>
       </div>
     </section>
 
     <!-- LIBRARY -->
     <section id="viewLibrary" class="view hidden">
+      <div id="commonBanner" class="common-banner hidden"></div>
       <div class="toolbar">
-        <input id="libSearch" type="search" placeholder="Search artist, title, song, band member, year…" class="search-input" autocomplete="off">
-        <select id="libSort" class="sort-select">
-          <option value="artist_asc" selected>Artist A–Z</option>
-          <option value="added_desc">Recently added</option>
-          <option value="title_asc">Title A–Z</option>
-          <option value="year_asc">Year (oldest first)</option>
-          <option value="year_desc">Year (newest first)</option>
-        </select>
+        <div class="search-wrap">
+          <input id="libSearch" type="search" placeholder="Search artist, title, song, label, tag, note…" class="search-input" autocomplete="off" aria-label="Search your library">
+        </div>
+        <label class="select-wrap" title="Sort">
+          <span class="sr-only">Sort by</span>
+          <select id="libSort" class="sort-select">
+            <option value="artist_asc" selected>Artist A–Z (then year)</option>
+            <option value="title_asc">Title A–Z</option>
+            <option value="label_asc">Label A–Z</option>
+            <option value="year_asc">Year — oldest first</option>
+            <option value="year_desc">Year — newest first</option>
+            <option value="added_desc">Recently added</option>
+            <option value="plays_desc">Most played</option>
+            <option value="lastplayed_asc">Longest since played</option>
+            <option value="value_desc">Highest value</option>
+          </select>
+        </label>
       </div>
 
       <div class="subbar">
-        <div class="view-toggle" role="tablist">
+        <div class="view-toggle" role="tablist" aria-label="View">
           <button data-view="grid" class="vt" role="tab">Grid</button>
           <button data-view="crate" class="vt active" role="tab">Crate</button>
           <button data-view="artists" class="vt" role="tab">By Artist</button>
         </div>
         <div class="subbar-right">
-          <button id="btnToggleFilters" class="btn btn-ghost btn-sm">Categories <span id="filterCount" class="fcount"></span></button>
-          <button id="btnClearFilters" class="btn btn-ghost btn-sm hidden">Clear</button>
+          <label id="sizeControl" class="size-control hidden" title="Cover size">
+            <span aria-hidden="true">▫</span>
+            <input id="gridSize" type="range" min="110" max="280" step="10" value="170" aria-label="Cover size">
+            <span aria-hidden="true">◻</span>
+          </label>
+          <button id="btnRandom" class="btn btn-ghost btn-sm" title="Pick a random record">🎲 Surprise me</button>
+          <button id="btnToggleFilters" class="btn btn-ghost btn-sm" aria-expanded="false">Filters <span id="filterCount" class="fcount"></span></button>
         </div>
       </div>
 
+      <div id="quickFilters" class="quick-filters" aria-label="Quick filters"></div>
       <div id="filterPanel" class="filter-panel hidden"></div>
+      <div id="activeFilters" class="active-filters hidden" aria-live="polite"></div>
 
       <div id="libraryGrid" class="grid"></div>
       <div id="emptyState" class="empty hidden">
@@ -102,7 +142,7 @@
     <!-- SCAN / ADD -->
     <section id="viewScan" class="view hidden">
       <div class="narrow">
-        <button id="btnBackLibrary" class="btn btn-ghost btn-back">← Library</button>
+        <button class="btn btn-ghost btn-back" data-back>← Back</button>
         <h2>Add a record</h2>
         <p class="hint">Scan the barcode on the sleeve, or search Discogs by album, artist, or label.</p>
         <div id="qrReader" class="scanner"></div>
@@ -123,7 +163,7 @@
     <!-- RESULTS -->
     <section id="viewResults" class="view hidden">
       <div class="narrow">
-        <button id="btnBackFromResults" class="btn btn-ghost btn-back">← Library</button>
+        <button id="btnBackFromResults" class="btn btn-ghost btn-back">← Back</button>
         <h2>Select your pressing</h2>
         <p id="resultsSummary" class="hint"></p>
         <div id="resultsList" class="results"></div>
@@ -140,7 +180,14 @@
     <!-- DETAIL -->
     <section id="viewDetail" class="view hidden">
       <div class="wide">
-        <button id="btnBackFromDetail" class="btn btn-ghost btn-back">← Library</button>
+        <div class="detail-nav">
+          <button class="btn btn-ghost btn-back" data-back>← Library</button>
+          <div class="detail-stepper">
+            <button id="btnPrevAlbum" class="btn btn-ghost btn-icon" aria-label="Previous record" title="Previous (←)">‹</button>
+            <span id="detailPos" class="detail-pos"></span>
+            <button id="btnNextAlbum" class="btn btn-ghost btn-icon" aria-label="Next record" title="Next (→)">›</button>
+          </div>
+        </div>
         <div id="detailBox" class="detail"></div>
       </div>
     </section>
@@ -148,9 +195,9 @@
     <!-- CRATE DIGGER -->
     <section id="viewCrateDigger" class="view hidden">
       <div class="narrow">
-        <button id="btnBackFromDigger" class="btn btn-ghost btn-back">← Library</button>
+        <button class="btn btn-ghost btn-back" data-back>← Back</button>
         <h2>Crate Digger</h2>
-        <p class="hint">Scan any barcode to instantly preview the album — a Spotify player and its Wikipedia write-up, without adding it to your library. Perfect for flipping through crates at the store.</p>
+        <p class="hint">Scan any record in the store: hear it on Spotify, read about it, and see straight away if you already own it or it's on your wishlist.</p>
         <div id="diggerReader" class="scanner"></div>
         <div id="diggerStatus" class="scan-status">Starting camera…</div>
         <div class="divider"><span>or type it</span></div>
@@ -161,30 +208,74 @@
         <div id="diggerResult" class="digger-result"></div>
       </div>
     </section>
-  </main>
 
-  <!-- FRIENDS MODAL -->
-  <div id="friendsModal" class="modal-overlay hidden">
-    <div class="modal">
-      <div class="modal-head"><h3>Friends</h3><button id="btnCloseFriends" class="modal-close">✕</button></div>
-      <div class="modal-body">
+    <!-- STATS -->
+    <section id="viewStats" class="view hidden">
+      <div class="stats-head">
+        <button class="btn btn-ghost btn-back" data-back>← Library</button>
+        <h2 id="statsTitle">Your collection in numbers</h2>
+      </div>
+      <div id="statsBox"></div>
+    </section>
+
+    <!-- WISHLIST -->
+    <section id="viewWishlist" class="view hidden">
+      <div class="page-head">
+        <h2>Wishlist</h2>
+        <p class="hint">Records you're hunting for. Crate Digger tells you when you scan one of them in a store.</p>
+        <div class="manual-row">
+          <input id="wishSearch" type="search" placeholder="Search Discogs to add: album, artist…" class="search-input" autocomplete="off">
+          <button id="btnWishSearch" class="btn btn-primary">Search</button>
+        </div>
+      </div>
+      <div id="wishlistBox" class="wishlist"></div>
+    </section>
+
+    <!-- FRIENDS -->
+    <section id="viewFriends" class="view hidden">
+      <div class="page-head">
+        <h2>Friends</h2>
         <div class="friend-row">
           <input id="friendInput" type="text" placeholder="Add a friend by username" autocapitalize="none">
           <button id="btnAddFriend" class="btn btn-primary">Add</button>
         </div>
-        <div class="friend-row">
-          <input id="browseInput" type="text" placeholder="Browse any user's library" autocapitalize="none">
-          <button id="btnBrowse" class="btn btn-ghost">View</button>
-        </div>
-        <div id="friendsList" class="friends-list"></div>
       </div>
-    </div>
+      <div class="friends-layout">
+        <div>
+          <h3 class="section-title">Recent activity</h3>
+          <div id="feedList" class="feed"></div>
+        </div>
+        <div>
+          <h3 class="section-title">Your friends</h3>
+          <div id="friendsList" class="friends-list"></div>
+          <h3 class="section-title">Browse any library</h3>
+          <div class="friend-row">
+            <input id="browseInput" type="text" placeholder="Username" autocapitalize="none">
+            <button id="btnBrowse" class="btn btn-ghost">View</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MOBILE BOTTOM NAV -->
+  <nav id="bottomNav" class="bottom-nav hidden" aria-label="Main">
+    <a href="/" data-nav="/" data-tab="library"><span class="bn-ico" aria-hidden="true">▦</span><span>Library</span></a>
+    <a href="/digger" data-nav="/digger" data-tab="digger"><span class="bn-ico" aria-hidden="true">⌕</span><span>Digger</span></a>
+    <a href="/scan" data-nav="/scan" data-tab="scan" class="bn-scan" aria-label="Scan a record"><span class="bn-fab" aria-hidden="true">＋</span></a>
+    <a href="/wishlist" data-nav="/wishlist" data-tab="wishlist"><span class="bn-ico" aria-hidden="true">♡</span><span>Wishlist</span></a>
+    <button type="button" data-action="menu" data-tab="more"><span class="bn-ico" aria-hidden="true">☰</span><span>More</span></button>
+  </nav>
+
+  <!-- ACCOUNT MENU -->
+  <div id="menuOverlay" class="menu-overlay hidden">
+    <div id="menuSheet" class="menu-sheet" role="menu"></div>
   </div>
 
-  <!-- DISCOS IMPORT MODAL -->
+  <!-- DISCOGS MODAL -->
   <div id="discogsModal" class="modal-overlay hidden">
-    <div class="modal">
-      <div class="modal-head"><h3>Discogs</h3><button id="btnCloseDiscogs" class="modal-close">✕</button></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="discogsTitle">
+      <div class="modal-head"><h3 id="discogsTitle">Discogs</h3><button class="modal-close" data-close aria-label="Close">✕</button></div>
       <div class="modal-body">
         <div class="discogs-section">
           <div class="discogs-section-title">Account</div>
@@ -213,23 +304,68 @@
     </div>
   </div>
 
-  <!-- SHARE MODAL -->
+  <!-- SHARE & PRIVACY MODAL -->
   <div id="shareModal" class="modal-overlay hidden">
-    <div class="modal">
-      <div class="modal-head"><h3>Share your library</h3><button id="btnCloseShare" class="modal-close">✕</button></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+      <div class="modal-head"><h3 id="shareTitle">Share &amp; privacy</h3><button class="modal-close" data-close aria-label="Close">✕</button></div>
       <div class="modal-body">
-        <p class="share-note">Anyone with this link can view your library — no login required.</p>
+        <div class="discogs-section-title">Who can see your library</div>
+        <div class="privacy-options" role="radiogroup" aria-label="Library visibility">
+          <label class="privacy-opt"><input type="radio" name="privacy" value="public"><span><b>Anyone with the link</b><small>Your share link works for everyone, and link previews show your covers.</small></span></label>
+          <label class="privacy-opt"><input type="radio" name="privacy" value="friends"><span><b>Friends only</b><small>Only people you've added as friends, while logged in.</small></span></label>
+          <label class="privacy-opt"><input type="radio" name="privacy" value="private"><span><b>Only me</b><small>Nobody else can open your library or see your activity.</small></span></label>
+        </div>
+        <hr class="discogs-divider">
+        <div class="discogs-section-title">Your link</div>
         <div class="share-url-row">
-          <input id="shareUrl" type="text" readonly>
+          <input id="shareUrl" type="text" readonly aria-label="Share link">
           <button id="btnCopyShare" class="btn btn-primary">Copy</button>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- ENRICH MODAL -->
+  <div id="enrichModal" class="modal-overlay hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="enrichTitle">
+      <div class="modal-head"><h3 id="enrichTitle">Fill in missing details</h3><button class="modal-close" data-close aria-label="Close">✕</button></div>
+      <div class="modal-body">
+        <p class="share-note" id="enrichIntro"></p>
+        <div class="progress"><div id="enrichBar" class="progress-bar"></div></div>
+        <p class="discogs-status" id="enrichStatus"></p>
+        <div class="discogs-actions">
+          <button id="btnEnrichStart" class="btn btn-primary">Start</button>
+          <button id="btnEnrichStop" class="btn btn-ghost hidden">Stop</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM DIALOG -->
+  <div id="confirmModal" class="modal-overlay hidden">
+    <div class="modal modal-sm" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+      <div class="modal-body">
+        <h3 id="confirmTitle" class="confirm-title"></h3>
+        <p id="confirmText" class="share-note"></p>
+        <div class="discogs-actions confirm-actions">
+          <button id="confirmCancel" class="btn btn-ghost">Cancel</button>
+          <button id="confirmOk" class="btn btn-danger">Remove</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIDE TIMER -->
+  <div id="sideTimer" class="side-timer hidden" role="status" aria-live="polite"></div>
+
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="/vendor/html5-qrcode.min.js"></script>
-  <script src="/app.js"></script>
+  <script src="/vendor/html5-qrcode.min.js" defer></script>
+  <script src="/js/core.js" defer></script>
+  <script src="/js/library.js" defer></script>
+  <script src="/js/detail.js" defer></script>
+  <script src="/js/scan.js" defer></script>
+  <script src="/js/pages.js" defer></script>
+  <script src="/js/main.js" defer></script>
 </body>
 </html>

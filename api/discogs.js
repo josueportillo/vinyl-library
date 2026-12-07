@@ -26,6 +26,8 @@ function fromBasicInfo(bi) {
   const descriptions = dedupe((bi.formats || []).flatMap((f) => f.descriptions || []));
   return {
     discogsId: bi.id,
+    masterId: bi.master_id || 0,
+    artistIds: (bi.artists || []).map((a) => a.id).filter(Boolean),
     title: bi.title || "",
     artist: dedupe((bi.artists || []).map((a) => a.name)).join(", "),
     year: bi.year || "",
@@ -62,10 +64,7 @@ module.exports = async function handler(req, res) {
 
   if (req.method === "DELETE") {
     const u = await S.getUser(username);
-    if (u) {
-      delete u.discogsUsername;
-      await S.writeJson(userPath, u);
-    }
+    if (u) await S.updateJson(userPath, {}, (u2) => { delete u2.discogsUsername; });
     return S.json(res, 200, { discogsUsername: null });
   }
 
@@ -90,23 +89,25 @@ module.exports = async function handler(req, res) {
     }
 
     const imported = releases.map((r) => fromBasicInfo(r.basic_information)).filter((a) => a.discogsId);
-    const lib = (await S.readJson(`libraries/${username}.json`)) || [];
-    const existing = new Set(lib.map((a) => String(a.discogsId)));
     let added = 0;
     let skipped = 0;
-    for (const album of imported) {
-      const key = String(album.discogsId);
-      if (existing.has(key)) { skipped++; continue; }
-      album._id = uid();
-      existing.add(key);
-      lib.push(album);
-      added++;
-    }
-    await S.writeJson(`libraries/${username}.json`, lib);
+    // Conflict-safe merge: if the user adds a record while the import runs,
+    // the write is retried against the fresh library instead of clobbering it.
+    const lib = await S.updateJson(`libraries/${username}.json`, [], (list) => {
+      added = 0;
+      skipped = 0;
+      const existing = new Set(list.map((a) => String(a.discogsId)));
+      for (const src of imported) {
+        const key = String(src.discogsId);
+        if (existing.has(key)) { skipped++; continue; }
+        existing.add(key);
+        list.push({ ...src, _id: uid() });
+        added++;
+      }
+    });
 
-    const u2 = await S.getUser(username);
-    u2.discogsUsername = discogsUser;
-    await S.writeJson(userPath, u2);
+    await S.updateJson(userPath, {}, (u2) => { u2.discogsUsername = discogsUser; });
+    if (added) await S.logActivity(username, { type: "imported", count: added });
 
     return S.json(res, 200, {
       discogsUsername: discogsUser,

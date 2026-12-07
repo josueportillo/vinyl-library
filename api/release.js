@@ -118,6 +118,8 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json({
       id: d.id,
+      masterId: d.master_id || 0,
+      artistIds: (d.artists || []).map((a) => a.id).filter(Boolean),
       title: d.title || "",
       artist,
       artists,

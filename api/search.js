@@ -170,6 +170,8 @@ module.exports = async function handler(req, res) {
     const data = await r.json();
     const results = (data.results || []).map((x) => ({
       id: x.id,
+      masterId: x.master_id || 0,
+      barcodes: dedupe(x.barcode).map((b) => String(b).replace(/[^0-9]/g, "")).filter(Boolean),
       title: x.title || "",
       year: x.year || "",
       format: dedupe(x.format),
