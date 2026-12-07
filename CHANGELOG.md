@@ -16,6 +16,13 @@ Every time a feature is added or changed, add a new entry under `[Unreleased]`, 
 
 ---
 
+## [2.0.2] — 2026-12-07 — Smoother swiping on phones
+
+### Fixed
+- **Swiping the crate stretched the whole page sideways** on Android (Chrome's overscroll "stretch" effect). Sideways swipes on the crate, photo gallery, lightbox and album stepper now belong to the app (`touch-action: pan-y`), and the page no longer overscrolls horizontally.
+
+---
+
 ## [2.0.1] — 2026-12-07 — Saving fixed in production
 
 ### Fixed

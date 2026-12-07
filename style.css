@@ -1496,3 +1496,8 @@ main { overflow-x: clip; }
   .topbar .nav-link { padding: 6px 8px; font-size: 0.82rem; }
   .topbar .nav-owner { display: none; } /* the banner under the bar already names the owner */
 }
+
+/* Sideways swipes belong to the app: no page-wide overscroll "stretch"
+   (Android Chrome) and the browser doesn't also try to pan the page. */
+html, body { overscroll-behavior-x: none; }
+.crate-view, .gallery-main, .lightbox, .detail-nav { touch-action: pan-y pinch-zoom; }
