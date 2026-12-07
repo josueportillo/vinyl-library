@@ -31,7 +31,7 @@ module.exports = async function handler(req, res) {
     const params = new URLSearchParams(text);
     const oauthToken = params.get("oauth_token");
     const oauthTokenSecret = params.get("oauth_token_secret");
-    if (!oauthToken) return S.json(res, 502, { error: "Discogs request token failed." });
+    if (!S.validOpaqueId(oauthToken)) return S.json(res, 502, { error: "Discogs request token failed." });
     await S.writeJson(`discogs_oauth/${oauthToken}.json`, {
       username: user.username,
       tokenSecret: oauthTokenSecret,
@@ -43,7 +43,7 @@ module.exports = async function handler(req, res) {
 
   if (action === "callback") {
     const { oauth_token, oauth_verifier } = req.query;
-    if (!oauth_token || !oauth_verifier) {
+    if (!S.validOpaqueId(oauth_token) || !oauth_verifier) {
       res.setHeader("Location", "/?discogs=error");
       return res.status(302).end();
     }

@@ -3,6 +3,26 @@ const S = require("../../lib/store.js");
 // Single dynamic-route function handling all /api/auth/* actions:
 // signup, login, logout, me, google, google-callback
 
+// Username suggestion from an email's local-part, reduced to allowed characters.
+function googleBaseUsername(email) {
+  let base = email.split("@")[0].replace(/[^a-z0-9_.-]/g, "").slice(0, 24);
+  if (base.length < 2) base = "user";
+  return base;
+}
+
+// First unused username among base, base-2, base-3, ... (then a random suffix).
+async function freeUsername(base) {
+  for (let n = 1; n <= 20; n++) {
+    const candidate = n === 1 ? base : `${base}-${n}`;
+    if (!(await S.getUser(candidate))) return candidate;
+  }
+  for (let i = 0; i < 5; i++) {
+    const candidate = `${base}-${Math.random().toString(36).slice(2, 7)}`;
+    if (!(await S.getUser(candidate))) return candidate;
+  }
+  return null;
+}
+
 module.exports = async function handler(req, res) {
   const action = String(req.query.action || "").toLowerCase();
 
@@ -131,22 +151,48 @@ module.exports = async function handler(req, res) {
       return res.status(302).end();
     }
 
-    const email = String(info.email || "");
-    const username = email.split("@")[0].toLowerCase();
-    if (!S.validUsername(username)) {
+    // Identify the Google account by its stable "sub" ID, never by the email
+    // local-part alone: "alice@gmail.com" must not be able to sign in as an
+    // existing "alice" account that somebody else created.
+    const sub = String(info.sub || "");
+    const email = String(info.email || "").toLowerCase();
+    if (!S.validOpaqueId(sub) || !email || !(info.email_verified === true || info.email_verified === "true")) {
       res.setHeader("Location", "/?auth=error");
       return res.status(302).end();
     }
 
-    let user = await S.getUser(username);
-    if (!user) {
-      user = { username, email, provider: "google", createdAt: Date.now() };
-      await S.writeJson(`users/${username}.json`, user);
-      await S.writeJson(`libraries/${username}.json`, []);
-      await S.writeJson(`friends/${username}.json`, []);
-    } else if (!user.email) {
-      user.email = email;
-      await S.writeJson(`users/${username}.json`, user);
+    let username = null;
+    const link = await S.readJson(`google_accounts/${sub}.json`);
+    if (link && S.validUsername(link.username) && (await S.getUser(link.username))) {
+      username = link.username;
+    }
+
+    if (!username) {
+      const base = googleBaseUsername(email);
+      // Accounts created by Google sign-in before account links existed:
+      // claim one only if it was itself a Google account for this exact email.
+      const legacy = await S.getUser(base);
+      if (
+        legacy && legacy.provider === "google" &&
+        String(legacy.email || "").toLowerCase() === email &&
+        (!legacy.googleSub || legacy.googleSub === sub)
+      ) {
+        username = base;
+        legacy.googleSub = sub;
+        await S.writeJson(`users/${username}.json`, legacy);
+      } else {
+        username = await freeUsername(base);
+        if (!username) {
+          res.setHeader("Location", "/?auth=error");
+          return res.status(302).end();
+        }
+        await S.writeJson(`users/${username}.json`, {
+          username, email, provider: "google", googleSub: sub, createdAt: Date.now(),
+        });
+        await S.writeJson(`libraries/${username}.json`, []);
+        await S.writeJson(`friends/${username}.json`, []);
+      }
+      await S.writeJson(`google_accounts/${sub}.json`, { username, email, linkedAt: Date.now() });
     }
 
     await S.createSession(res, username);

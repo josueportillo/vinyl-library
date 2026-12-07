@@ -16,6 +16,17 @@ Every time a feature is added or changed, add a new entry under `[Unreleased]`, 
 
 ---
 
+## [1.4.1] — 2026-12-07 — Security fixes
+
+### Fixed
+- **Google sign-in could take over existing accounts** — Google accounts were matched to users by the email's local-part alone, so `alice@gmail.com` (or `alice@anything`) signed in as any existing `alice` account, including password accounts created by someone else. Google accounts are now identified by Google's stable account ID (`sub`), stored as a `google_accounts/<sub>.json` link. A new Google user whose name is taken gets the next free one (`alice-2`, …). Accounts previously created by Google sign-in are claimed only by the same verified email. Unverified Google emails are rejected.
+- **Request values used unchecked in storage paths** — the session cookie and the Discogs OAuth `oauth_token` callback parameter were placed directly into blob pathnames, so a crafted value containing `../` could have read another user's record as a session or deleted arbitrary blobs (e.g. a user's library) if the storage layer resolved it. Session tokens must now match the exact generated format, Discogs tokens and Google IDs are validated, and every blob read/write/delete goes through a pathname guard that rejects `.`/`..`/empty segments and unexpected characters. Sessions without an expiry are no longer accepted.
+
+### Changed
+- **Discogs auth hardening** (shipped 2026-12-05, previously undocumented) — search and release lookups use the signed-in user's connected Discogs OAuth token, then the server's `DISCOGS_TOKEN`, and otherwise return a clear 503 "not configured" instead of a bare 401.
+
+---
+
 ## [1.4.0] — 2026-11-26 — Colored vinyl rendering & editorial typography
 
 ### Added
