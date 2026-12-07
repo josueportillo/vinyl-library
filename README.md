@@ -44,7 +44,7 @@ Built as a 100% web app (no native build) with a responsive mobile + desktop UI.
 
 ### Wishlist & stats
 
-- **Wishlist** — add from Discogs search, from an artist's missing albums, or from Crate Digger. Each entry can have a note.
+- **Wishlist** — add from Discogs search, from an artist's missing albums, from Crate Digger, or from a friend's library. Each entry can have a note.
 - **Statistics page** — totals, colored vinyl, oldest pressing, plays, estimated value, and money spent, plus charts by decade, month added, genre, style, artist, label, country, and condition (each with a table view). Also shows most played and longest unplayed records.
 - **Export** to CSV (spreadsheet) or a full JSON backup.
 

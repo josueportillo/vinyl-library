@@ -420,6 +420,7 @@ function renderDetail(a) {
           ${a.country ? `<span>${esc(a.country)}</span>` : ""}
         </div>
         <div class="badge-row">${badgesHtml(a.edition)}${colorText ? `<span class="badge badge-color">${colorDiscHtml(a, "inline")} ${esc(colorText)}</span>` : ""}${ownsToo ? `<span class="badge badge-common">✓ You own this too</span>` : ""}</div>
+        ${friendWishHtml(a) ? `<div class="play-row">${friendWishHtml(a)}</div>` : ""}
         ${canEdit ? `<div class="play-row">
             <button class="btn btn-primary" data-spin="${esc(a._id)}">▶ Spin it</button>
             <span class="muted play-hint">Puts it on as “now playing” and counts a play.</span>
@@ -671,10 +672,11 @@ async function addAnotherCopy(_id) {
 
 // Delegated clicks inside the detail page.
 function onDetailClick(e) {
-  const t = e.target.closest("[data-spin],[data-price],[data-edit-copy],[data-cancel-edit],[data-remove],[data-add-copy],[data-side],[data-wish-master],[data-artist-filter],[data-tag]");
+  const t = e.target.closest("[data-spin],[data-price],[data-edit-copy],[data-cancel-edit],[data-remove],[data-add-copy],[data-side],[data-wish-master],[data-artist-filter],[data-tag],[data-wish-friend]");
   if (!t) return;
   const a = library.find((x) => x._id === detailAlbumId);
   if (t.dataset.spin) return spinRecord(t.dataset.spin);
+  if (t.dataset.wishFriend) return addFriendAlbumToWishlist(t.dataset.wishFriend);
   if (t.dataset.price) return checkValue(t.dataset.price);
   if (t.hasAttribute("data-edit-copy") || t.hasAttribute("data-cancel-edit")) {
     editingCopy = t.hasAttribute("data-edit-copy") ? !editingCopy : false;

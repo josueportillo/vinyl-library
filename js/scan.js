@@ -320,6 +320,35 @@ async function addToWishlist(item) {
   return true;
 }
 
+// ---------- Wishlist from someone else's library ----------
+// Shown only when signed in, browsing another user's library, and the record
+// isn't already in your own collection.
+function friendWishHtml(a, small = false) {
+  if (!currentUser || !viewingUsername || inCommon(a)) return "";
+  const size = small ? " btn-sm" : "";
+  if (wishMatch(a.discogsId, a.masterId)) {
+    return `<button class="btn btn-ghost${size}" disabled>♥ On your wishlist</button>`;
+  }
+  return `<button class="btn btn-ghost${size}" data-wish-friend="${esc(a._id)}">♡ Add to my wishlist</button>`;
+}
+
+async function addFriendAlbumToWishlist(_id) {
+  const a = library.find((x) => x._id === _id);
+  if (!a || !viewingUsername) return;
+  await addToWishlist({
+    discogsId: a.discogsId,
+    masterId: a.masterId || 0,
+    artist: a.artist,
+    title: a.title,
+    year: a.year,
+    cover: a.thumb || a.cover || "",
+    note: `Seen in @${viewingUsername}'s library`,
+  });
+  // Re-render whatever shows the button so it flips to "On your wishlist".
+  if (currentRoute.page === "album" && detailAlbumId === _id) renderDetail(a);
+  else if (viewMode === "crate") renderCrateInfo(lastItems[crateIndex], lastItems.length);
+}
+
 // ---------- Crate Digger ----------
 async function startDigger() {
   showView("viewCrateDigger");

@@ -454,6 +454,7 @@ function renderCrateInfo(a, n) {
     <div class="ci-actions">
       <a class="btn btn-primary btn-sm" href="${albumHref(a)}" data-nav="${albumHref(a)}">Open</a>
       ${canEditMode() ? `<button class="btn btn-ghost btn-sm" data-spin="${esc(a._id)}">▶ Spin it</button>` : ""}
+      ${friendWishHtml(a, true)}
       <a class="btn btn-ghost btn-sm" href="${esc(links.spotifyUrl)}" target="_blank" rel="noopener">Spotify ↗</a>
     </div>`;
 }
@@ -535,7 +536,7 @@ function toggleFilters() {
 
 // Delegated clicks for all the filter UI.
 function onFilterClick(e) {
-  const t = e.target.closest("[data-fkey],[data-quick],[data-more],[data-less],[data-clear-all],[data-clear-search],[data-artist],[data-jump],[data-scrub],[data-crate],[data-spin]");
+  const t = e.target.closest("[data-fkey],[data-quick],[data-more],[data-less],[data-clear-all],[data-clear-search],[data-artist],[data-jump],[data-scrub],[data-crate],[data-spin],[data-wish-friend]");
   if (!t) return;
   if (t.dataset.fkey) return toggleFilter(t.dataset.fkey, t.dataset.fval);
   if (t.dataset.quick) return toggleQuick(t.dataset.quick);
@@ -556,4 +557,5 @@ function onFilterClick(e) {
   if (t.dataset.scrub) { crateIndex = Number(t.dataset.idx) || 0; return syncCrate(lastItems, false); }
   if (t.dataset.crate) return navigateCrate(Number(t.dataset.crate));
   if (t.dataset.spin) return spinRecord(t.dataset.spin);
+  if (t.dataset.wishFriend) return addFriendAlbumToWishlist(t.dataset.wishFriend);
 }

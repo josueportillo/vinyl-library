@@ -425,6 +425,8 @@ async function loadPublicLibrary(username) {
     const own = await api("/api/library");
     if (own.ok) ownLibrary = (own.data.library || []).map(normalizeAlbum);
   }
+  // …and the wishlist, so their records can show "On your wishlist".
+  if (currentUser) await loadWishlist();
   return "ok";
 }
 

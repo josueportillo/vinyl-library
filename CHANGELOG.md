@@ -16,6 +16,13 @@ Every time a feature is added or changed, add a new entry under `[Unreleased]`, 
 
 ---
 
+## [2.1.0] — 2026-12-07 — Wishlist from a friend's library
+
+### Added
+- **"♡ Add to my wishlist" on other people's records** — when you're signed in and browsing a friend's (or any shared) library, the album page and the crate's info panel offer to add that record to your wishlist. The entry's note says where you saw it ("Seen in @friend's library"). Records you already own don't show the button, and ones already on your wishlist show "♥ On your wishlist".
+
+---
+
 ## [2.0.2] — 2026-12-07 — Smoother swiping on phones
 
 ### Fixed
