@@ -182,6 +182,7 @@ module.exports = async function handler(req, res) {
     return S.json(res, 405, { error: "Method not allowed" });
   } catch (e) {
     if (e instanceof HttpError) return S.json(res, e.status, e.body);
+    console.error("api/library failed:", e && e.name, e && e.message);
     return S.json(res, 500, { error: "Could not update your library. Please try again." });
   }
 };

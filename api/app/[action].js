@@ -305,6 +305,7 @@ module.exports = async function handler(req, res) {
   try {
     return await fn(req, res);
   } catch (e) {
+    console.error(`api/app/${action} failed:`, e && e.name, e && e.message);
     return S.json(res, 500, { error: "Something went wrong. Please try again." });
   }
 };

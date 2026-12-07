@@ -16,6 +16,15 @@ Every time a feature is added or changed, add a new entry under `[Unreleased]`, 
 
 ---
 
+## [2.0.1] — 2026-12-07 — Saving fixed in production
+
+### Fixed
+- **Every save failed in production after 2.0.0** ("Spin it", editing a record, adding, removing, wishlist, privacy). Conditional writes compared against the ETag from the CDN response, which can be a weak/compressed variant (`W/"…"`) that the store never matches, so each write was rejected as a conflict until retries ran out. ETags are now normalized, and after a conflict the ETag is read from the Blob API (`head`, before the content) so retries can always succeed without risking lost updates.
+- **Login rate limiting** was silently not counting failures in production for the same reason; it works again.
+- Server errors from writes are now logged, so failures show up in the Vercel logs.
+
+---
+
 ## [2.0.0] — 2026-12-07 — Collector overhaul
 
 ### Added
