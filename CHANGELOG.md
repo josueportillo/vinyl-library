@@ -9,7 +9,7 @@ Every time a feature is added or changed, add a new entry under `[Unreleased]`, 
 ## [Unreleased]
 
 ### Added
-- (none yet)
+- **"♡ Add to my wishlist" in the grid and By Artist views** — when browsing a friend's library, grid cards show an "Add to my wishlist" button and By Artist sleeves show a ♡ on the cover. Same rules as the album page: hidden for records you own, and "♥ On your wishlist" for ones you've already saved. Adding flips the button in place without reloading the view.
 
 ### Changed
 - (none yet)

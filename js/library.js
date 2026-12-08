@@ -301,6 +301,7 @@ function albumCard(a, copies) {
       <div class="artist">${esc(a.artist || "Unknown artist")}</div>
       <div class="title">${esc(a.title)}</div>
       <div class="sub">${esc(subBits.join(" · "))}</div>
+      ${friendWishCardHtml(a)}
     </div>`;
   card.addEventListener("pointermove", (e) => {
     if (e.pointerType === "touch") return;
@@ -344,7 +345,7 @@ function renderByArtist(items, container) {
       </div>
       <div class="artist-strip">${albums.map((a) => `
         <a class="mini-sleeve" href="${albumHref(a)}" data-nav="${albumHref(a)}" title="${esc(a.title)}${a.year ? " (" + esc(a.year) + ")" : ""}">
-          <span class="mini-cover skel">${coverImgHtml(a)}${colorDiscHtml(a, "on-mini")}</span>
+          <span class="mini-cover skel">${coverImgHtml(a)}${colorDiscHtml(a, "on-mini")}${friendWishMiniHtml(a)}</span>
           <span class="mini-title">${esc(a.title)}</span>
           <span class="mini-year">${esc(a.year || "")}</span>
         </a>`).join("")}</div>
@@ -557,5 +558,9 @@ function onFilterClick(e) {
   if (t.dataset.scrub) { crateIndex = Number(t.dataset.idx) || 0; return syncCrate(lastItems, false); }
   if (t.dataset.crate) return navigateCrate(Number(t.dataset.crate));
   if (t.dataset.spin) return spinRecord(t.dataset.spin);
-  if (t.dataset.wishFriend) return addFriendAlbumToWishlist(t.dataset.wishFriend);
+  if (t.dataset.wishFriend) {
+    // The grid and by-artist buttons sit inside the album link: don't open it.
+    e.preventDefault();
+    return addFriendAlbumToWishlist(t.dataset.wishFriend, t);
+  }
 }
