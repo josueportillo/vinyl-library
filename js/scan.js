@@ -322,20 +322,44 @@ async function addToWishlist(item) {
 
 // ---------- Wishlist from someone else's library ----------
 // Shown only when signed in, browsing another user's library, and the record
-// isn't already in your own collection.
-function friendWishHtml(a, small = false) {
+// isn't already in your own collection. Returns "", "add" or "wished".
+function friendWishState(a) {
   if (!currentUser || !viewingUsername || inCommon(a)) return "";
+  return wishMatch(a.discogsId, a.masterId) ? "wished" : "add";
+}
+
+function friendWishHtml(a, small = false) {
+  const state = friendWishState(a);
+  if (!state) return "";
   const size = small ? " btn-sm" : "";
-  if (wishMatch(a.discogsId, a.masterId)) {
+  if (state === "wished") {
     return `<button class="btn btn-ghost${size}" disabled>♥ On your wishlist</button>`;
   }
   return `<button class="btn btn-ghost${size}" data-wish-friend="${esc(a._id)}">♡ Add to my wishlist</button>`;
 }
 
-async function addFriendAlbumToWishlist(_id) {
+// Compact versions for the grid cards and the by-artist sleeves. These sit
+// inside the album link, so "On your wishlist" is a plain label (a click on it
+// still opens the album) and only "Add" is a button.
+function friendWishCardHtml(a) {
+  const state = friendWishState(a);
+  if (state === "wished") return `<span class="card-wish on">♥ On your wishlist</span>`;
+  if (state === "add") return `<button type="button" class="card-wish" data-wish-friend="${esc(a._id)}">♡ Add to my wishlist</button>`;
+  return "";
+}
+
+function friendWishMiniHtml(a) {
+  const state = friendWishState(a);
+  if (state === "wished") return `<span class="mini-wish on" title="On your wishlist" aria-label="On your wishlist">♥</span>`;
+  if (state === "add") return `<button type="button" class="mini-wish" data-wish-friend="${esc(a._id)}" title="Add to my wishlist" aria-label="Add ${esc(a.title)} to my wishlist">♡</button>`;
+  return "";
+}
+
+async function addFriendAlbumToWishlist(_id, btn) {
   const a = library.find((x) => x._id === _id);
   if (!a || !viewingUsername) return;
-  await addToWishlist({
+  if (btn) btn.disabled = true;
+  const ok = await addToWishlist({
     discogsId: a.discogsId,
     masterId: a.masterId || 0,
     artist: a.artist,
@@ -344,9 +368,14 @@ async function addFriendAlbumToWishlist(_id) {
     cover: a.thumb || a.cover || "",
     note: `Seen in @${viewingUsername}'s library`,
   });
+  if (btn && !ok) btn.disabled = false;
   // Re-render whatever shows the button so it flips to "On your wishlist".
   if (currentRoute.page === "album" && detailAlbumId === _id) renderDetail(a);
   else if (viewMode === "crate") renderCrateInfo(lastItems[crateIndex], lastItems.length);
+  else if (ok && btn) {
+    // Grid / by-artist: swap just this button, so scroll positions stay put.
+    btn.outerHTML = btn.classList.contains("mini-wish") ? friendWishMiniHtml(a) : friendWishCardHtml(a);
+  }
 }
 
 // ---------- Crate Digger ----------
