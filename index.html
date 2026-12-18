@@ -112,8 +112,9 @@
       <div class="subbar">
         <div class="view-toggle" role="tablist" aria-label="View">
           <button data-view="grid" class="vt" role="tab">Grid</button>
-          <button data-view="crate" class="vt active" role="tab">Crate</button>
+          <button data-view="crate" class="vt active" role="tab">Crate view</button>
           <button data-view="artists" class="vt" role="tab">By Artist</button>
+          <a id="vtCrates" class="vt-link" href="/crates" data-nav="/crates">🗂 My crates</a>
         </div>
         <div class="subbar-right">
           <label id="sizeControl" class="size-control hidden" title="Cover size">
@@ -156,7 +157,11 @@
     <section id="viewCrate" class="view hidden">
       <div id="crateHead"></div>
       <div id="crateToolbar" class="crate-toolbar hidden">
-        <label class="select-wrap" title="Order">
+        <div class="view-toggle" role="tablist" aria-label="Crate layout">
+          <button data-crate-view="grid" class="vt" role="tab">Grid</button>
+          <button data-crate-view="detailed" class="vt" role="tab">Detailed</button>
+        </div>
+        <label id="crateSortWrap" class="select-wrap" title="Order">
           <span class="sr-only">Order</span>
           <select id="crateSort" class="sort-select">
             <option value="crate_added">Recently added to the crate</option>
