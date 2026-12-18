@@ -9,6 +9,12 @@ Every time a feature is added or changed, add a new entry under `[Unreleased]`, 
 ## [Unreleased]
 
 ### Added
+- **Detailed layout inside crates** — next to Grid, a crate can show one record per line: cover on the left, then artist, title, genre, year, number of songs and total length (hh:mm:ss, from the Discogs tracklist; "≈" when some tracks have no length). Records imported without a tracklist get it fetched from Discogs when the layout opens. The choice is remembered.
+- **"🗂 My crates" in the library's view selector** for quick access to crates ("Crates" when browsing someone else's library).
+
+### Changed
+- The library's 3D "Crate" view button is now labelled **"Crate view"**, so it isn't confused with My crates.
+
 - **My crates** — your own groupings of records inside the library, as many as you like. Each crate has a title (required) and an optional description, both editable any time from the crate page (✎ Edit), and the crate can be deleted without touching the records.
   - **From the library grid:** tap **☐ Select**, pick any number of records (or "Select all" for what's shown), then **🗂 Add to crate**, either into an existing crate or a new one made on the spot.
   - **From an album page:** **🗂 Add to crate** puts the record in (or takes it out of) any crate, and the page lists the crates it's in.

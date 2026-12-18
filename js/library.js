@@ -224,6 +224,12 @@ function renderLibrary(animate = true) {
   const canEdit = canEditMode();
   $("#sizeControl").classList.toggle("hidden", viewMode !== "grid");
   $("#btnRandom").classList.toggle("hidden", library.length < 2);
+  const cratesLink = $("#vtCrates");
+  const cratesHref = `${libBase()}/crates`;
+  cratesLink.setAttribute("href", cratesHref);
+  cratesLink.dataset.nav = cratesHref;
+  cratesLink.textContent = viewingUsername ? "🗂 Crates" : "🗂 My crates";
+  cratesLink.classList.toggle("hidden", !currentUser && !viewingUsername);
   if (selectMode && !selectAvailable()) { selectMode = false; selectedIds.clear(); }
   renderSelectBar();
 

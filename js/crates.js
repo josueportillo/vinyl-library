@@ -219,8 +219,14 @@ async function renderCratePage() {
       </div>`;
   }
 
-  $("#crateToolbar").classList.toggle("hidden", albums.length < 2);
+  $("#crateToolbar").classList.toggle("hidden", !albums.length);
+  $("#crateSortWrap").classList.toggle("hidden", albums.length < 2);
   $("#crateSort").value = PREF.get("crateSort", "crate_added");
+  const layout = PREF.get("crateView", "grid");
+  $$("[data-crate-view]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.crateView === layout);
+    b.setAttribute("aria-selected", b.dataset.crateView === layout);
+  });
   if (!albums.length) {
     grid.className = "";
     grid.innerHTML = own
@@ -228,6 +234,10 @@ async function renderCratePage() {
           <p>Pick records from your library to put in it.</p>
           <button class="btn btn-primary" data-crate-add-albums>＋ Add albums to this crate</button></div>`
       : `<div class="empty"><p>Nothing in this crate yet.</p></div>`;
+    return;
+  }
+  if (layout === "detailed") {
+    renderCrateDetailed(albums, grid, own);
     return;
   }
   grid.className = "grid";
@@ -252,6 +262,79 @@ async function renderCratePage() {
   grid.innerHTML = "";
   grid.appendChild(frag);
   grid.classList.add("settle");
+}
+
+// ---------- Detailed layout: one record per line ----------
+// Track count and running time come from the tracklist. Headings (no position)
+// aren't tracks.
+function albumTrackStats(a) {
+  const tl = Array.isArray(a.tracklist) ? a.tracklist : [];
+  const withPos = tl.filter((t) => String(t.position || "").trim());
+  const tracks = withPos.length ? withPos : tl;
+  const seconds = tracks.reduce((s, t) => s + parseDuration(t.duration), 0);
+  const timed = tracks.filter((t) => parseDuration(t.duration) > 0).length;
+  return { tracks: tracks.length, seconds, partial: timed > 0 && timed < tracks.length };
+}
+
+function fmtHms(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+function detailedRowHtml(a, own) {
+  const href = albumHref(a);
+  const st = albumTrackStats(a);
+  const loading = !st.tracks && needsEnrichment(a) && !enrichTried.has(a);
+  const genre = [...(a.genre || []), ...(a.style || [])].slice(0, 3).join(", ");
+  const trackText = st.tracks ? plural(st.tracks, "song") : loading ? "Loading…" : "—";
+  const timeText = st.seconds ? `${st.partial ? "≈ " : ""}${fmtHms(st.seconds)}` : loading ? "Loading…" : "—";
+  return `<a class="drow" href="${href}" data-nav="${href}" data-id="${esc(a._id)}">
+    <span class="drow-cover skel">${coverImgHtml(a)}${colorDiscHtml(a, "on-mini")}</span>
+    <span class="drow-main">
+      <span class="drow-artist">${esc(a.artist || "Unknown artist")}</span>
+      <span class="drow-title">${esc(a.title)}</span>
+      <span class="drow-facts">
+        <span><small>Genre</small>${esc(genre || "—")}</span>
+        <span><small>Year</small>${esc(a.year || "—")}</span>
+        <span><small>Songs</small><b data-stat="tracks">${esc(trackText)}</b></span>
+        <span><small>Length</small><b data-stat="time" title="${st.partial ? "Some tracks have no length on Discogs" : ""}">${esc(timeText)}</b></span>
+      </span>
+      ${friendWishCardHtml(a)}
+    </span>
+    ${own ? `<button type="button" class="drow-remove" data-crate-remove="${esc(a._id)}" title="Take out of this crate" aria-label="Take ${esc(a.title)} out of this crate">✕</button>` : ""}
+  </a>`;
+}
+
+let crateEnrichToken = 0;
+const enrichTried = new WeakSet();
+
+function renderCrateDetailed(albums, box, own) {
+  box.className = "crate-detailed";
+  box.innerHTML = albums.map((a) => detailedRowHtml(a, own)).join("");
+  // Records imported with basic data have no tracklist yet: fetch it from
+  // Discogs (a few at a time) so the song count and length can show.
+  const missing = albums.filter((a) => needsEnrichment(a) && !(a.tracklist || []).length && !enrichTried.has(a));
+  if (missing.length) fillCrateTracklists(missing, own);
+}
+
+async function fillCrateTracklists(list, own) {
+  const token = ++crateEnrichToken;
+  const updates = [];
+  for (const a of list.slice(0, 30)) {
+    if (token !== crateEnrichToken || currentRoute.page !== "crate") return;
+    const r = await api(`/api/release?id=${encodeURIComponent(a.discogsId)}`);
+    if (token !== crateEnrichToken) return;
+    enrichTried.add(a);
+    if (r.ok) updates.push({ _id: a._id, ...enrichFields(a, r.data) });
+    const row = document.querySelector(`.drow[data-id="${CSS.escape(a._id)}"]`);
+    if (row) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = detailedRowHtml(a, own);
+      row.replaceWith(tmp.firstElementChild);
+    }
+  }
+  if (own && updates.length) api("/api/library", "PATCH", { updates });
 }
 
 async function saveCrateEdit(id, form) {
@@ -302,11 +385,15 @@ async function deleteCrate(id) {
 }
 
 function onCratePageClick(e) {
-  const t = e.target.closest("[data-crate-edit],[data-crate-cancel],[data-crate-delete],[data-crate-share],[data-crate-add-albums],[data-crate-remove],[data-wish-friend]");
+  const t = e.target.closest("[data-crate-view],[data-crate-edit],[data-crate-cancel],[data-crate-delete],[data-crate-share],[data-crate-add-albums],[data-crate-remove],[data-wish-friend]");
   if (!t) return;
   const id = currentRoute.crateId;
   if (t.dataset.wishFriend) { e.preventDefault(); return addFriendAlbumToWishlist(t.dataset.wishFriend, t); }
   if (t.dataset.crateRemove) { e.preventDefault(); return removeFromCrate(id, t.dataset.crateRemove); }
+  if (t.dataset.crateView) {
+    PREF.set("crateView", t.dataset.crateView);
+    return renderCratePage();
+  }
   if (t.hasAttribute("data-crate-edit")) { crateEditing = true; return renderCratePage(); }
   if (t.hasAttribute("data-crate-cancel")) { crateEditing = false; return renderCratePage(); }
   if (t.hasAttribute("data-crate-delete")) return deleteCrate(id);
