@@ -224,6 +224,8 @@ function renderLibrary(animate = true) {
   const canEdit = canEditMode();
   $("#sizeControl").classList.toggle("hidden", viewMode !== "grid");
   $("#btnRandom").classList.toggle("hidden", library.length < 2);
+  if (selectMode && !selectAvailable()) { selectMode = false; selectedIds.clear(); }
+  renderSelectBar();
 
   if (library.length === 0) {
     $("#emptyState").classList.remove("hidden");
@@ -261,6 +263,8 @@ function renderLibrary(animate = true) {
     grid.appendChild(frag);
   }
   grid.classList.toggle("settle", animate && viewMode === "grid");
+  grid.classList.toggle("selecting", selectMode && viewMode === "grid");
+  renderSelectBar();
 }
 
 function copyCounts() {
@@ -280,6 +284,12 @@ function renderCommonBanner() {
 }
 
 function albumHref(a) {
+  // Inside a crate, its records keep the crate in their address so previous /
+  // next walk the crate (and a shared crate's records open without the library).
+  const c = routeCrate();
+  if (c && (viewingUsername || (c.albumIds || []).includes(a._id))) {
+    return `${crateBase(c.id)}/album/${encodeURIComponent(a._id)}`;
+  }
   return `${libBase()}/album/${encodeURIComponent(a._id)}`;
 }
 
@@ -288,6 +298,12 @@ function albumCard(a, copies) {
   card.className = "album-card";
   card.href = albumHref(a);
   card.dataset.nav = card.getAttribute("href");
+  card.dataset.id = a._id;
+  if (selectMode && currentRoute.page === "library") {
+    const on = selectedIds.has(a._id);
+    card.classList.toggle("selected", on);
+    card.setAttribute("aria-pressed", on);
+  }
   const ci = discColorInfo(albumColorString(a));
   card.style.setProperty("--disc-color", isColoredVinyl(a) ? ci.base : "#0a0a0f");
   const n = copies ? copies.get(String(a.discogsId)) || 1 : 1;
@@ -295,6 +311,7 @@ function albumCard(a, copies) {
   const subBits = [a.year, a.edition.join(" · "), a.condition && a.condition.media].filter(Boolean);
   card.innerHTML = `
     <div class="cover skel">${coverImgHtml(a)}${colorDiscHtml(a, "on-cover")}
+      <span class="card-check" aria-hidden="true">✓</span>
       <div class="card-badges">${n > 1 ? `<span class="cbadge" title="${n} copies">×${n}</span>` : ""}${common ? `<span class="cbadge common" title="You own this too">✓</span>` : ""}</div>
     </div>
     <div class="meta">

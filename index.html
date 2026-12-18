@@ -121,6 +121,7 @@
             <input id="gridSize" type="range" min="110" max="280" step="10" value="170" aria-label="Cover size">
             <span aria-hidden="true">◻</span>
           </label>
+          <button id="btnSelect" class="btn btn-ghost btn-sm hidden" aria-pressed="false" title="Pick several records to add to a crate">☐ Select</button>
           <button id="btnRandom" class="btn btn-ghost btn-sm" title="Pick a random record">🎲 Surprise me</button>
           <button id="btnToggleFilters" class="btn btn-ghost btn-sm" aria-expanded="false">Filters <span id="filterCount" class="fcount"></span></button>
         </div>
@@ -137,6 +138,36 @@
         <p id="emptyText">Scan the barcode on an album sleeve to add your first record. Discogs fills in the details automatically.</p>
         <button class="btn btn-primary" id="btnScanEmpty">Scan barcode</button>
       </div>
+    </section>
+
+    <!-- MY CRATES -->
+    <section id="viewCrates" class="view hidden">
+      <div class="page-head crates-head">
+        <div>
+          <h2 id="cratesTitle">My crates</h2>
+          <p id="cratesHint" class="hint"></p>
+        </div>
+        <button id="btnNewCrate" class="btn btn-primary" data-new-crate>＋ New crate</button>
+      </div>
+      <div id="cratesBox"></div>
+    </section>
+
+    <!-- ONE CRATE -->
+    <section id="viewCrate" class="view hidden">
+      <div id="crateHead"></div>
+      <div id="crateToolbar" class="crate-toolbar hidden">
+        <label class="select-wrap" title="Order">
+          <span class="sr-only">Order</span>
+          <select id="crateSort" class="sort-select">
+            <option value="crate_added">Recently added to the crate</option>
+            <option value="artist_asc">Artist A–Z (then year)</option>
+            <option value="title_asc">Title A–Z</option>
+            <option value="year_asc">Year — oldest first</option>
+            <option value="year_desc">Year — newest first</option>
+          </select>
+        </label>
+      </div>
+      <div id="crateAlbums" class="grid"></div>
     </section>
 
     <!-- SCAN / ADD -->
@@ -325,6 +356,17 @@
     </div>
   </div>
 
+  <!-- CRATE MODAL (add to crate, new crate, add albums, share) -->
+  <div id="crateModal" class="modal-overlay hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="crateModalTitle">
+      <div class="modal-head"><h3 id="crateModalTitle">Crate</h3><button class="modal-close" data-close aria-label="Close">✕</button></div>
+      <div id="crateModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- MULTI-SELECT BAR (library grid) -->
+  <div id="selectBar" class="select-bar hidden" role="toolbar" aria-label="Selected records"></div>
+
   <!-- ENRICH MODAL -->
   <div id="enrichModal" class="modal-overlay hidden">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="enrichTitle">
@@ -366,6 +408,7 @@
   <script src="/js/detail.js" defer></script>
   <script src="/js/scan.js" defer></script>
   <script src="/js/pages.js" defer></script>
+  <script src="/js/crates.js" defer></script>
   <script src="/js/main.js" defer></script>
 </body>
 </html>

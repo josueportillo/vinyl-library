@@ -189,7 +189,9 @@ async function api(path, method = "GET", body) {
 
 // ---------- Routing ----------
 // URLs: /  /album/:id  /stats  /wishlist  /friends  /scan  /digger
+//       /crates  /crates/:cid  /crates/:cid/album/:id
 //       /u/:user  /u/:user/album/:id  /u/:user/stats
+//       /u/:user/crates  /u/:user/crates/:cid  /u/:user/crates/:cid/album/:id
 function parseRoute(pathname) {
   const p = pathname.replace(/\/+$/, "") || "/";
   let m;
@@ -199,10 +201,15 @@ function parseRoute(pathname) {
     let mm;
     if ((mm = rest.match(/^album\/([^/]+)$/))) return { user, page: "album", id: decodeURIComponent(mm[1]) };
     if (rest === "stats") return { user, page: "stats" };
+    if (rest === "crates") return { user, page: "crates" };
+    if ((mm = rest.match(/^crates\/([^/]+)\/album\/([^/]+)$/))) return { user, page: "album", crateId: decodeURIComponent(mm[1]), id: decodeURIComponent(mm[2]) };
+    if ((mm = rest.match(/^crates\/([^/]+)$/))) return { user, page: "crate", crateId: decodeURIComponent(mm[1]) };
     return { user, page: "library" };
   }
   if ((m = p.match(/^\/album\/([^/]+)$/))) return { page: "album", id: decodeURIComponent(m[1]) };
-  const simple = { "/": "library", "/stats": "stats", "/wishlist": "wishlist", "/friends": "friends", "/scan": "scan", "/digger": "digger" };
+  if ((m = p.match(/^\/crates\/([^/]+)\/album\/([^/]+)$/))) return { page: "album", crateId: decodeURIComponent(m[1]), id: decodeURIComponent(m[2]) };
+  if ((m = p.match(/^\/crates\/([^/]+)$/))) return { page: "crate", crateId: decodeURIComponent(m[1]) };
+  const simple = { "/": "library", "/crates": "crates", "/stats": "stats", "/wishlist": "wishlist", "/friends": "friends", "/scan": "scan", "/digger": "digger" };
   return { page: simple[p] || "library" };
 }
 
@@ -221,6 +228,7 @@ function navigate(path, { replace = false } = {}) {
 // otherwise to the library this page belongs to.
 function goBack() {
   if (history.state && history.state.inApp && history.state.depth > 0) history.back();
+  else if (currentRoute.crateId && currentRoute.page === "album") navigate(crateBase(currentRoute.crateId));
   else navigate(libBase() || "/");
 }
 
@@ -454,7 +462,8 @@ async function afterAuth(user) {
   viewingUsername = null;
   loadedFor = null;
   wishlistLoaded = false;
-  await Promise.all([loadOwnLibrary(true), loadProfile()]);
+  cratesLoaded = false;
+  await Promise.all([loadOwnLibrary(true), loadProfile(), loadCrates(true)]);
   navigate("/", { replace: true });
 }
 
@@ -481,6 +490,9 @@ async function doLogout() {
   loadedFor = null;
   wishlist = [];
   wishlistLoaded = false;
+  crates = [];
+  cratesLoaded = false;
+  viewedCrate = null;
   profile = { privacy: "public", nowPlaying: null };
   if (navigator.serviceWorker && navigator.serviceWorker.controller) {
     navigator.serviceWorker.controller.postMessage({ type: "clear-api-cache" });
@@ -517,6 +529,7 @@ async function submitAuth() {
 // ---------- Top bar, bottom nav, account menu ----------
 const NAV_ITEMS = [
   { page: "library", path: "/", label: "Library" },
+  { page: "crates", path: "/crates", label: "My crates" },
   { page: "wishlist", path: "/wishlist", label: "Wishlist" },
   { page: "stats", path: "/stats", label: "Stats" },
   { page: "friends", path: "/friends", label: "Friends" },
@@ -526,11 +539,12 @@ const NAV_ITEMS = [
 function renderTopbar(blocked = false) {
   const area = $("#authArea");
   const corner = $("#authCorner");
-  const active = currentRoute.page === "album" ? "library" : currentRoute.page;
+  const active = currentRoute.crateId || currentRoute.page === "crates" ? "crates" : currentRoute.page === "album" ? "library" : currentRoute.page;
   if (viewingUsername) {
     const base = libBase();
     area.innerHTML = `
       ${blocked ? "" : `<a class="nav-link nav-owner ${active === "library" ? "active" : ""}" href="${base}" data-nav="${base}">@${esc(viewingUsername)}</a>
+      <a class="nav-link ${active === "crates" ? "active" : ""}" href="${base}/crates" data-nav="${base}/crates">Crates</a>
       <a class="nav-link ${active === "stats" ? "active" : ""}" href="${base}/stats" data-nav="${base}/stats">Stats</a>`}
       ${currentUser ? `<a class="btn btn-ghost btn-sm" href="/" data-nav="/">← My library</a>` : ""}`;
   } else if (currentUser) {
@@ -550,7 +564,7 @@ function renderTopbar(blocked = false) {
 }
 
 function updateBottomNav() {
-  const page = currentRoute.page === "album" ? "library" : currentRoute.page;
+  const page = currentRoute.page === "album" && !currentRoute.crateId ? "library" : currentRoute.page;
   $$("#bottomNav [data-tab]").forEach((el) => {
     el.classList.toggle("active", !viewingUsername && el.dataset.tab === page);
   });
@@ -558,7 +572,10 @@ function updateBottomNav() {
 
 function renderPublicBanner() {
   const banner = $("#publicBanner");
-  if (viewingUsername && loadedFor === viewingUsername) {
+  if (viewingUsername && viewedCrate && loadedFor === `${viewingUsername}#crate:${viewedCrate.id}`) {
+    banner.classList.remove("hidden");
+    banner.innerHTML = `Viewing a crate by <b>${esc(viewingUsername)}</b> — ${plural(library.length, "record")}`;
+  } else if (viewingUsername && loadedFor === viewingUsername) {
     banner.classList.remove("hidden");
     const np = publicNowPlaying && publicNowPlaying.album;
     banner.innerHTML = `Viewing <b>${esc(viewingUsername)}</b>'s library — ${plural(library.length, "record")}` +
@@ -586,6 +603,7 @@ function openMenu() {
   sheet.innerHTML = `
     <div class="menu-head">Signed in as <b>${esc(currentUser.username)}</b></div>
     <div class="menu-group menu-mobile-only">
+      <a role="menuitem" href="/crates" data-nav="/crates">🗂 My crates</a>
       <a role="menuitem" href="/stats" data-nav="/stats">📊 Stats</a>
       <a role="menuitem" href="/friends" data-nav="/friends">👥 Friends &amp; activity</a>
     </div>

@@ -295,12 +295,15 @@ async function openDetail(_id) {
   const a = library.find((x) => x._id === _id);
   if (!a) {
     showView("viewDetail");
+    $("#viewDetail [data-back]").textContent = "← Back";
     $("#detailBox").innerHTML = `<div class="empty-inline"><p>That record isn't in this library (any more).</p><a class="btn btn-ghost" href="${libBase() || "/"}" data-nav="${libBase() || "/"}">Back to the library</a></div>`;
     $("#detailPos").textContent = "";
     return;
   }
   detailAlbumId = _id;
   editingCopy = false;
+  const c = routeCrate();
+  $("#viewDetail [data-back]").textContent = c ? `← ${c.title}` : "← Library";
   showView("viewDetail");
   updateStepper();
 
@@ -317,6 +320,7 @@ async function openDetail(_id) {
 }
 
 function detailSequence() {
+  if (currentRoute.crateId) return routeCrateAlbums();
   return lastItems.length ? lastItems : getFilteredAndSorted();
 }
 
@@ -424,6 +428,10 @@ function renderDetail(a) {
         ${canEdit ? `<div class="play-row">
             <button class="btn btn-primary" data-spin="${esc(a._id)}">▶ Spin it</button>
             <span class="muted play-hint">Puts it on as “now playing” and counts a play.</span>
+          </div>
+          <div class="play-row crate-row">
+            <button class="btn btn-ghost" data-add-to-crate="${esc(a._id)}">🗂 Add to crate</button>
+            <span id="albumCrates" class="album-crates">${albumCratesHtml(a._id)}</span>
           </div>` : ""}
         ${a.label && a.label.length ? `<div class="preview-line"><b>Label:</b> ${esc(a.label.join(", "))}</div>` : ""}
         ${a.catno ? `<div class="preview-line"><b>Cat#:</b> ${esc(a.catno)}</div>` : ""}
@@ -672,9 +680,10 @@ async function addAnotherCopy(_id) {
 
 // Delegated clicks inside the detail page.
 function onDetailClick(e) {
-  const t = e.target.closest("[data-spin],[data-price],[data-edit-copy],[data-cancel-edit],[data-remove],[data-add-copy],[data-side],[data-wish-master],[data-artist-filter],[data-tag],[data-wish-friend]");
+  const t = e.target.closest("[data-add-to-crate],[data-spin],[data-price],[data-edit-copy],[data-cancel-edit],[data-remove],[data-add-copy],[data-side],[data-wish-master],[data-artist-filter],[data-tag],[data-wish-friend]");
   if (!t) return;
   const a = library.find((x) => x._id === detailAlbumId);
+  if (t.dataset.addToCrate) return openCratePicker([t.dataset.addToCrate]);
   if (t.dataset.spin) return spinRecord(t.dataset.spin);
   if (t.dataset.wishFriend) return addFriendAlbumToWishlist(t.dataset.wishFriend);
   if (t.dataset.price) return checkValue(t.dataset.price);
