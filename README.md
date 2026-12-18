@@ -33,6 +33,12 @@ Built as a 100% web app (no native build) with a responsive mobile + desktop UI.
 - **Loading skeletons**, fade-in covers, and generated placeholder sleeves for records without art.
 - **Light, dark, or auto theme** from the account menu.
 
+### My crates
+
+- **Crates** — your own groupings of records (a mood, a party, records to lend out), as many as you want. Each has a required title and an optional description, editable at any time.
+- **Fill them three ways** — multi-select in the library grid (☐ Select → Add to crate), the **Add to crate** button on any album page, or **Add albums to this crate** from inside the crate (a searchable picker of your library).
+- **Share each crate on its own** — public, friends only, or private, just like the library, with its own link (`/u/<username>/crates/<id>`) and link previews.
+
 ### Your copy
 
 - **Condition** (Goldmine grades for media and sleeve), **notes**, **purchase info** (date, store, price), and **tags** on each record.
@@ -85,7 +91,7 @@ Built as a 100% web app (no native build) with a responsive mobile + desktop UI.
 
 - **Frontend** — vanilla HTML/CSS/JS single-page app (`index.html`, `style.css`, `js/*.js`, `sw.js`). No framework, no build step.
 - **Backend** — thin Vercel serverless functions under `api/` (Node 26).
-- **Storage** — Vercel Blob with all blobs private. Each user's data lives in JSON blobs: `users/<u>.json`, `libraries/<u>.json`, `friends/<u>.json`, `wishlists/<u>.json`, `activity/<u>.json`. Sessions are stored as `sessions/<token>.json`, login rate-limit counters as `ratelimit/…`. Writes use ETag-conditional updates with retry, so two simultaneous changes never overwrite each other.
+- **Storage** — Vercel Blob with all blobs private. Each user's data lives in JSON blobs: `users/<u>.json`, `libraries/<u>.json`, `friends/<u>.json`, `wishlists/<u>.json`, `crates/<u>.json`, `activity/<u>.json`. Sessions are stored as `sessions/<token>.json`, login rate-limit counters as `ratelimit/…`. Writes use ETag-conditional updates with retry, so two simultaneous changes never overwrite each other.
 - **Auth** — scrypt password hashing + signed sessions; OAuth 1.0a (Discogs) and OAuth 2.0 (Google) implemented server-side.
 
 ### Project structure
@@ -100,6 +106,7 @@ vinyl-library/
 │   ├── detail.js            # Album page, my-copy editing, plays, side timer
 │   ├── scan.js              # Barcode scan, search, add, Crate Digger
 │   ├── pages.js             # Stats, wishlist, friends, share, enrich, export
+│   ├── crates.js            # My crates: list, crate page, add-to-crate, multi-select, sharing
 │   └── main.js              # Route handling, event wiring, start-up
 ├── sw.js                    # Service worker (offline support)
 ├── manifest.json            # PWA manifest
@@ -116,7 +123,7 @@ vinyl-library/
 │   ├── release.js           # Discogs release detail proxy
 │   ├── spotify.js           # Spotify album resolution (client-credentials)
 │   ├── wikipedia.js         # Wikipedia album description proxy
-│   └── app/[action].js      # config, profile, wishlist, cover, price, discography, page
+│   └── app/[action].js      # config, profile, wishlist, crates, cover, price, discography, page
 ├── lib/
 │   ├── store.js             # Blob JSON store, scrypt hashing, sessions, cookies
 │   ├── discogs.js           # Signed Discogs fetch + collection helpers
@@ -158,6 +165,7 @@ vinyl-library/
 | `GET` | `/api/config` | Which integrations are enabled (rewritten to `/api/app/config`) |
 | `GET`/`PATCH` | `/api/app/profile` | Privacy setting and now playing |
 | `GET`/`POST`/`PATCH`/`DELETE` | `/api/app/wishlist` | Wishlist |
+| `GET`/`POST`/`PATCH`/`DELETE` | `/api/app/crates` | My crates (own); `?u=<user>` lists the crates a viewer may see, `?u=<user>&id=<crate>` returns one crate with its records |
 | `GET` | `/api/app/cover?url=` | Same-origin relay for Discogs cover images (used for accent colors) |
 | `GET` | `/api/app/price?id=` | Lowest Discogs marketplace price |
 | `GET` | `/api/app/discography?artistId=` | An artist's main albums (masters) |

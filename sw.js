@@ -7,7 +7,7 @@
 //   - Cover images (Discogs CDN) and fonts: cache first (they never change).
 //   - Everything else (writes, auth, search): straight to the network.
 
-const VERSION = "v2.0.0";
+const VERSION = "v2.1.0-crates";
 const SHELL = `vl-shell-${VERSION}`;
 const DATA = "vl-data";
 const MEDIA = "vl-media";
@@ -15,12 +15,12 @@ const MEDIA_MAX = 600;
 
 const SHELL_FILES = [
   "/", "/index.html", "/style.css",
-  "/js/core.js", "/js/library.js", "/js/detail.js", "/js/scan.js", "/js/pages.js", "/js/main.js",
+  "/js/core.js", "/js/library.js", "/js/detail.js", "/js/scan.js", "/js/pages.js", "/js/crates.js", "/js/main.js",
   "/vendor/html5-qrcode.min.js", "/manifest.json",
   "/icons/favicon.svg", "/icons/icon-192.png", "/icons/icon-512.png",
 ];
 
-const CACHEABLE_API = [/^\/api\/library$/, /^\/api\/users\/[^/]+$/, /^\/api\/app\/(wishlist|profile|config)$/, /^\/api\/auth\/me$/, /^\/api\/friends$/];
+const CACHEABLE_API = [/^\/api\/library$/, /^\/api\/users\/[^/]+$/, /^\/api\/app\/(wishlist|profile|config|crates)$/, /^\/api\/auth\/me$/, /^\/api\/friends$/];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));

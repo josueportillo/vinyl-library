@@ -9,6 +9,12 @@ Every time a feature is added or changed, add a new entry under `[Unreleased]`, 
 ## [Unreleased]
 
 ### Added
+- **My crates** — your own groupings of records inside the library, as many as you like. Each crate has a title (required) and an optional description, both editable any time from the crate page (✎ Edit), and the crate can be deleted without touching the records.
+  - **From the library grid:** tap **☐ Select**, pick any number of records (or "Select all" for what's shown), then **🗂 Add to crate**, either into an existing crate or a new one made on the spot.
+  - **From an album page:** **🗂 Add to crate** puts the record in (or takes it out of) any crate, and the page lists the crates it's in.
+  - **From a crate:** **＋ Add albums to this crate** opens a searchable picker of your library; records already in the crate are marked. Each record in a crate has a ✕ to take it out (with Undo).
+  - **Sharing:** every crate has its own privacy, the same three choices as the library (anyone with the link, friends only, only me), and a share link `/u/<username>/crates/<id>` with link previews. A new crate starts with your library's setting. A shared crate opens on its own, even if the library itself is private, and its records open inside the crate (`…/crates/<id>/album/<record>`), where previous/next walk the crate.
+  - Friends can see your shared crates under **Crates** when they visit your library.
 - **"♡ Add to my wishlist" in the grid and By Artist views** — when browsing a friend's library, grid cards show an "Add to my wishlist" button and By Artist sleeves show a ♡ on the cover. Same rules as the album page: hidden for records you own, and "♥ On your wishlist" for ones you've already saved. Adding flips the button in place without reloading the view.
 
 ### Changed

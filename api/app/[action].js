@@ -12,7 +12,13 @@
 //                                         images (lets the page sample colors)
 //   GET   /api/app/price?id=              Discogs marketplace stats for a release
 //   GET   /api/app/discography?artistId=  an artist's main albums (Discogs masters)
-//   GET   /api/app/page?u=&album=         index.html with link-preview meta tags
+//   GET   /api/app/crates                 own crates ("My crates")
+//   GET   /api/app/crates?u=              a user's crates the viewer may see
+//   GET   /api/app/crates?u=&id=          one crate with its records
+//   POST  /api/app/crates                 { title, description?, privacy?, albumIds? }
+//   PATCH /api/app/crates                 { id, title?, description?, privacy?, add?, remove? }
+//   DELETE /api/app/crates?id=            delete a crate (the records stay in the library)
+//   GET   /api/app/page?u=&album=&crate=  index.html with link-preview meta tags
 
 const fs = require("fs");
 const path = require("path");
@@ -222,6 +228,159 @@ async function discography(req, res) {
   return res.status(200).json({ artistId: Number(artistId), releases: out });
 }
 
+// ---------- crates ("My crates": the owner's own groupings of records) ----------
+// Stored per user at crates/<username>.json as
+//   [{ id, title, description, privacy, albumIds: [library _id…], createdAt, updatedAt }]
+// albumIds point at library entries. A record removed from the library simply
+// stops showing (and comes back if the removal is undone).
+const CRATE_ID_RE = /^[a-z0-9]{6,24}$/;
+const CRATE_TITLE_MAX = 120;
+const CRATE_DESC_MAX = 1000;
+
+function newCrateId() {
+  return S.newToken().slice(0, 12).toLowerCase().replace(/[^a-z0-9]/g, "x");
+}
+
+function cleanTitle(v) {
+  return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, CRATE_TITLE_MAX);
+}
+
+function cleanDesc(v) {
+  return String(v == null ? "" : v).trim().slice(0, CRATE_DESC_MAX);
+}
+
+function idList(v) {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.map(String).filter((x) => /^[A-Za-z0-9_-]{1,40}$/.test(x)))].slice(0, 5000);
+}
+
+function crateSummary(c, lib, { owner = false } = {}) {
+  const byId = new Map(lib.map((a) => [a._id, a]));
+  const albums = (c.albumIds || []).map((id) => byId.get(id)).filter(Boolean);
+  const out = {
+    id: c.id,
+    title: c.title,
+    description: c.description || "",
+    count: albums.length,
+    covers: albums.slice(-4).reverse().map((a) => a.thumb || a.cover || "").filter(Boolean),
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+  };
+  if (owner) { out.privacy = S.PRIVACY.includes(c.privacy) ? c.privacy : "public"; out.albumIds = c.albumIds || []; }
+  return out;
+}
+
+async function crates(req, res) {
+  const me = await S.getSessionUser(req);
+  const viewer = me ? me.username : null;
+
+  if (req.method === "GET" && req.query.u !== undefined) {
+    const username = String(req.query.u || "").toLowerCase();
+    if (!S.validUsername(username)) return S.json(res, 400, { error: "Invalid username" });
+    const owner = await S.getUser(username);
+    if (!owner) return S.json(res, 404, { error: "User not found" });
+    const isOwner = viewer === username;
+    const [list, lib] = await Promise.all([
+      S.readJson(`crates/${username}.json`).then((x) => x || []),
+      S.readJson(`libraries/${username}.json`).then((x) => x || []),
+    ]);
+    const id = String(req.query.id || "");
+    if (id) {
+      const c = list.find((x) => x.id === id);
+      if (!c) return S.json(res, 404, { error: "That crate doesn't exist (any more).", username });
+      const privacy = S.PRIVACY.includes(c.privacy) ? c.privacy : "public";
+      if (!(await S.canViewWith(owner, privacy, viewer))) {
+        return S.json(res, 403, {
+          error: privacy === "friends" ? `${username} shares this crate with friends only.` : `This crate is private.`,
+          private: true, privacy, username,
+        });
+      }
+      const byId = new Map(lib.map((a) => [a._id, a]));
+      const albums = (c.albumIds || []).map((x) => byId.get(x)).filter(Boolean);
+      return S.json(res, 200, { username, crate: crateSummary(c, lib, { owner: isOwner }), albums });
+    }
+    const visible = [];
+    for (const c of list) {
+      const privacy = S.PRIVACY.includes(c.privacy) ? c.privacy : "public";
+      if (await S.canViewWith(owner, privacy, viewer)) visible.push(crateSummary(c, lib, { owner: isOwner }));
+    }
+    return S.json(res, 200, { username, crates: visible });
+  }
+
+  if (!me) return S.json(res, 401, { error: "Not authenticated" });
+  const p = `crates/${me.username}.json`;
+  const libPath = `libraries/${me.username}.json`;
+
+  if (req.method === "GET") {
+    return S.json(res, 200, { crates: (await S.readJson(p)) || [] });
+  }
+
+  const body = S.getBody(req);
+  const libIds = async () => new Set(((await S.readJson(libPath)) || []).map((a) => a._id));
+
+  if (req.method === "POST") {
+    const title = cleanTitle(body.title);
+    if (!title) return S.json(res, 400, { error: "Give the crate a title." });
+    let privacy = body.privacy;
+    if (!S.PRIVACY.includes(privacy)) privacy = S.privacyOf(await S.getUser(me.username));
+    const ids = idList(body.albumIds);
+    const owned = ids.length ? await libIds() : new Set();
+    const now = new Date().toISOString();
+    const crate = {
+      id: newCrateId(), title, description: cleanDesc(body.description), privacy,
+      albumIds: ids.filter((x) => owned.has(x)), createdAt: now, updatedAt: now,
+    };
+    const list = await S.updateJson(p, [], (l) => { l.push(crate); });
+    return S.json(res, 200, { crates: list, crate });
+  }
+
+  if (req.method === "PATCH") {
+    const id = String(body.id || "");
+    if (!CRATE_ID_RE.test(id)) return S.json(res, 400, { error: "Crate id required" });
+    if (body.title !== undefined && !cleanTitle(body.title)) return S.json(res, 400, { error: "The title can't be empty." });
+    if (body.privacy !== undefined && !S.PRIVACY.includes(body.privacy)) {
+      return S.json(res, 400, { error: "Privacy must be public, friends or private." });
+    }
+    const add = idList(body.add);
+    const remove = new Set(idList(body.remove));
+    const owned = add.length ? await libIds() : new Set();
+    let crate = null;
+    let added = 0;
+    const list = await S.updateJson(p, [], (l) => {
+      const c = l.find((x) => x.id === id);
+      if (!c) return;
+      if (body.title !== undefined) c.title = cleanTitle(body.title);
+      if (body.description !== undefined) c.description = cleanDesc(body.description);
+      if (body.privacy !== undefined) c.privacy = body.privacy;
+      let ids = Array.isArray(c.albumIds) ? c.albumIds.filter((x) => !remove.has(x)) : [];
+      added = 0;
+      for (const x of add) {
+        if (owned.has(x) && !ids.includes(x)) { ids.push(x); added++; }
+      }
+      c.albumIds = ids;
+      c.updatedAt = new Date().toISOString();
+      crate = c;
+    });
+    if (!crate) return S.json(res, 404, { error: "That crate doesn't exist (any more)." });
+    return S.json(res, 200, { crates: list, crate, added });
+  }
+
+  if (req.method === "DELETE") {
+    const id = String(req.query.id || "");
+    let removed = null;
+    const list = await S.updateJson(p, [], (l) => {
+      const i = l.findIndex((x) => x.id === id);
+      if (i === -1) return;
+      removed = l[i];
+      l.splice(i, 1);
+    });
+    if (!removed) return S.json(res, 404, { error: "That crate doesn't exist (any more)." });
+    return S.json(res, 200, { crates: list, removed });
+  }
+
+  return S.json(res, 405, { error: "Method not allowed" });
+}
+
 // ---------- link previews ----------
 let INDEX_HTML = null;
 function indexHtml() {
@@ -244,12 +403,29 @@ async function page(req, res) {
   const base = S.baseUrl(req);
   const username = String(req.query.u || "").toLowerCase();
   const albumId = String(req.query.album || "");
+  const crateId = String(req.query.crate || "");
   let title = "Vinyl Library";
   let desc = "Catalog your LP collection by scanning barcodes — powered by Discogs.";
   let image = `${base}/icons/icon-512.png`;
   let large = false;
 
-  if (S.validUsername(username)) {
+  if (S.validUsername(username) && crateId) {
+    // A shared crate: only crates anyone can open get details in the preview.
+    const owner = await S.getUser(username);
+    const list = owner ? (await S.readJson(`crates/${username}.json`)) || [] : [];
+    const c = list.find((x) => x.id === crateId);
+    if (c && (S.PRIVACY.includes(c.privacy) ? c.privacy : "public") === "public") {
+      const lib = (await S.readJson(`libraries/${username}.json`)) || [];
+      const sum = crateSummary(c, lib);
+      title = `${c.title} · a crate by ${username}`;
+      desc = c.description ? c.description.slice(0, 200) : `${sum.count} record${sum.count === 1 ? "" : "s"} picked by ${username}.`;
+      const byId = new Map(lib.map((a) => [a._id, a]));
+      const first = (c.albumIds || []).map((x) => byId.get(x)).find((a) => a && a.cover);
+      if (first) { image = first.cover; large = true; }
+    } else if (owner) {
+      title = `A crate by ${username}`;
+    }
+  } else if (S.validUsername(username)) {
     const owner = await S.getUser(username);
     // Link previews are fetched anonymously: only public libraries get details.
     if (owner && S.privacyOf(owner) === "public") {
@@ -296,7 +472,7 @@ async function page(req, res) {
   return res.status(200).send(html);
 }
 
-const ROUTES = { config, profile, wishlist, cover, price, discography, page };
+const ROUTES = { config, profile, wishlist, crates, cover, price, discography, page };
 
 module.exports = async function handler(req, res) {
   const action = String(req.query.action || "").toLowerCase();

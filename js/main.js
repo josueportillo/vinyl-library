@@ -1,30 +1,49 @@
 "use strict";
 // Routing, event wiring, startup.
 
-const PAGE_TITLES = { library: "", stats: "Stats", wishlist: "Wishlist", friends: "Friends", scan: "Add a record", digger: "Crate Digger" };
+const PAGE_TITLES = { library: "", crates: "Crates", stats: "Stats", wishlist: "Wishlist", friends: "Friends", scan: "Add a record", digger: "Crate Digger" };
 
 async function handleRoute() {
   const route = parseRoute(location.pathname);
   if (route.page !== "scan") stopScanner();
   if (route.page !== "digger") stopDiggerScanner();
   closeMenu();
+  if (route.page !== "library") exitSelectMode();
+  if (route.page !== "crate" || route.crateId !== currentRoute.crateId) crateEditing = false;
+  closeModal("#crateModal");
   currentRoute = route;
 
   if (route.user) {
     // Your own share link opens your own (editable) library.
     if (currentUser && route.user === currentUser.username) {
-      const own = route.page === "album" ? `/album/${encodeURIComponent(route.id)}` : route.page === "stats" ? "/stats" : "/";
+      const crate = route.crateId ? `/crates/${encodeURIComponent(route.crateId)}` : "";
+      const own = route.page === "album" ? `${crate}/album/${encodeURIComponent(route.id)}`
+        : route.page === "stats" ? "/stats" : route.page === "crates" ? "/crates" : route.page === "crate" ? crate : "/";
       return navigate(own, { replace: true });
     }
-    const res = await loadPublicLibrary(route.user);
-    if (res === "private") {
-      renderTopbar(true);
-      document.title = `${route.user} · Vinyl Library`;
-      return showView("viewPrivate");
-    }
-    if (res === "missing") {
-      toast(`There's no library called “${route.user}”.`, true);
-      return navigate("/", { replace: true });
+    if (route.crateId) {
+      // A shared crate opens on its own, even when the library itself isn't shared.
+      const res = await loadPublicCrate(route.user, route.crateId);
+      if (res === "private") {
+        renderTopbar(true);
+        document.title = `A crate by ${route.user} · Vinyl Library`;
+        return showView("viewPrivate");
+      }
+      if (res === "missing") {
+        toast("That crate doesn't exist (any more).", true);
+        return navigate(`/u/${encodeURIComponent(route.user)}/crates`, { replace: true });
+      }
+    } else {
+      const res = await loadPublicLibrary(route.user);
+      if (res === "private" && route.page !== "crates") {
+        renderTopbar(true);
+        document.title = `${route.user} · Vinyl Library`;
+        return showView("viewPrivate");
+      }
+      if (res === "missing") {
+        toast(`There's no library called “${route.user}”.`, true);
+        return navigate("/", { replace: true });
+      }
     }
   } else {
     const needsLogin = route.page !== "digger";
@@ -35,7 +54,7 @@ async function handleRoute() {
       document.title = "Log in · Vinyl Library";
       return showView("viewAuth");
     }
-    if (currentUser) await loadOwnLibrary();
+    if (currentUser) await Promise.all([loadOwnLibrary(), loadCrates()]);
   }
   renderTopbar();
 
@@ -45,6 +64,17 @@ async function handleRoute() {
       await openDetail(route.id);
       const a = library.find((x) => x._id === route.id);
       document.title = a ? `${a.title}${a.artist ? " — " + a.artist : ""} · ${who}` : who;
+      return;
+    }
+    case "crates":
+      showView("viewCrates");
+      await renderCratesPage();
+      break;
+    case "crate": {
+      showView("viewCrate");
+      await renderCratePage();
+      const c = routeCrate();
+      document.title = c ? `${c.title} · ${viewingUsername ? `a crate by ${viewingUsername}` : "My crates"}` : who;
       return;
     }
     case "stats":
@@ -103,6 +133,7 @@ function onGlobalClick(e) {
   else if (a === "export-csv") exportCsv();
   else if (a === "export-json") exportJson();
   else if (a === "stop-playing") stopPlaying();
+  else if (a === "new-crate") openNewCrate();
 }
 
 function onKey(e) {
@@ -110,6 +141,7 @@ function onKey(e) {
   if (tag === "input" || tag === "textarea" || tag === "select") return;
   if (e.key === "Escape") {
     closeMenu();
+    if (selectMode && $("#crateModal").classList.contains("hidden")) exitSelectMode();
     $$(".modal-overlay").forEach((m) => { if (m.id !== "confirmModal") m.classList.add("hidden"); });
     return;
   }
@@ -166,6 +198,9 @@ function bindEvents() {
   $("#btnRandom").addEventListener("click", surpriseMe);
   $("#btnToggleFilters").addEventListener("click", toggleFilters);
   $("#viewLibrary").addEventListener("click", onFilterClick);
+  $("#libraryGrid").addEventListener("click", onGridSelectClick);
+  $("#btnSelect").addEventListener("click", () => (selectMode ? exitSelectMode() : enterSelectMode()));
+  $("#selectBar").addEventListener("click", onSelectBarClick);
   addSwipe($("#libraryGrid"), () => { if (viewMode === "crate") navigateCrate(1); }, () => { if (viewMode === "crate") navigateCrate(-1); });
 
   // Scan / results / preview
@@ -175,6 +210,11 @@ function bindEvents() {
   $("#textSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") textSearch(); });
   $("#btnBackFromResults").addEventListener("click", () => navigate(scanOrigin, { replace: true }));
   $("#viewPreview").addEventListener("click", onPreviewClick);
+
+  // Crates
+  $("#viewCrates").addEventListener("click", (e) => { if (e.target.closest("[data-new-crate]")) openNewCrate(); });
+  $("#viewCrate").addEventListener("click", onCratePageClick);
+  $("#crateSort").addEventListener("change", () => { PREF.set("crateSort", $("#crateSort").value); renderCratePage(); });
 
   // Detail
   $("#viewDetail").addEventListener("click", onDetailClick);
